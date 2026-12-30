@@ -9,7 +9,10 @@ const db = new Promise(res => { try { const r = indexedDB.open('layer-stacker', 
 async function store(name, fn, mode = 'readwrite') { const d = await db; if (!d) return; return new Promise(res => { try { const t = d.transaction(name, mode), q = fn(t.objectStore(name)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => { if (mode === 'readwrite') note('This browser is out of room, so the newest pictures may be missing next time.'); res(); }; } catch { res(); } }); }
 const plain = p => ({ id: p.id, name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, asset: p.asset || null }); let timer = 0;
 const touch = () => { dirty = true; bar(); remember(); };
-const remember = () => { clearTimeout(timer); timer = setTimeout(() => { if (base) store('meta', s => s.put({ base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value }, 'doll')); }, 250); };
+const flush = () => { clearTimeout(timer); if (!timer) return; timer = 0; if (!base) return; const m = { base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value, at: Date.now() };
+  try { localStorage.setItem('layer-doll', JSON.stringify(m)); } catch {} store('meta', s => s.put(m, 'doll')); }; // the first is finished before the page can close, the second may not be
+const remember = () => { clearTimeout(timer); timer = setTimeout(flush, 250); };
+for (const [w, t] of [[window, 'pagehide'], [document, 'visibilitychange']]) w.addEventListener(t, () => flush()); // a phone may close the app the moment it is left
 const keepPic = async p => { const buf = await p.blob.arrayBuffer(); await store('pics', s => s.put({ buf, type: p.blob.type }, p.id)); };
 
 /* ---------- reading a picture ---------- */
@@ -34,7 +37,7 @@ async function makeLayer(file, im, b) {
   const w = im.naturalWidth, h = im.naturalHeight; b = b || { x: 0, y: 0, w, h };
   const same = Math.abs((w / h) / (base.w / base.h) - 1) < .01, k = same ? base.w / w : Math.min(1, base.w / w, base.h / h), ky = same ? base.h / h : k;
   const ox = same ? 0 : (base.w - w * k) / 2, oy = same ? 0 : (base.h - h * ky) / 2; let blob = file;
-  if (b.w * b.h < w * h * .9) { const c = document.createElement('canvas'); c.width = b.w; c.height = b.h; c.getContext('2d').drawImage(im, -b.x, -b.y); blob = await toBlob(c); c.width = c.height = 0; } // keep only the part that matters, so many layers stay light
+  if (b.w * b.h < w * h * .9 && b.w * b.h < self.layerRoom.canvas) { const c = document.createElement('canvas'); c.width = b.w; c.height = b.h; c.getContext('2d').drawImage(im, -b.x, -b.y); blob = await toBlob(c); c.width = c.height = 0; } // keep only the part that matters, so many layers stay light
   const p = element({ id: 'l' + next++, name: tidy(file), blob, x: ox + b.x * k, y: oy + b.y * ky, w: b.w * k, h: b.h * ky, on: true, op: 1 }); p.odd = !same; await keepPic(p); return p;
 }
 async function take(files, want) {
@@ -130,10 +133,10 @@ $('reset').onclick = async () => { if (await safe()) { await empty(); note(''); 
 
 let downloads = null; try { self.claude?.use?.('downloads').then(d => { downloads = d; }).catch(() => {}); } catch {}
 $('save').onclick = async () => {
-  note('Making the picture…'); try { const c = document.createElement('canvas'); c.width = base.w; c.height = base.h; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  note('Making the picture…'); try { const k = Math.min(1, Math.sqrt(self.layerRoom.canvas / (base.w * base.h))), c = document.createElement('canvas'); c.width = Math.floor(base.w * k); c.height = Math.floor(base.h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.scale(k, k);
     for (const p of [base, ...[...layers].reverse()]) if (p.on && p.op) { x.globalAlpha = p.op; await p.el.decode().catch(() => {}); x.drawImage(p.el, p.x, p.y, p.w, p.h); }
     const blob = await toBlob(c), name = (($('setName').value.trim() || base.name || 'picture').replace(/[^\w -]+/g, '') || 'picture') + '.png'; c.width = c.height = 0;
-    if (downloads) try { note('Choose where to save it.'); await downloads.save({ filename: name, data: blob }); return note(`Saved ${name}.`); } catch (e) { if (e.code === 'declined') return note('Not saved.'); if (e.code === 'rate_limited') return note('A save is already open. Finish that one first.'); }
+    if (downloads) try { note('Choose where to save it.'); await downloads.save({ filename: name, data: blob }); return note(`Saved ${name}.${k < 1 ? ' It was made a little smaller, because this phone can’t save a picture that large.' : ''}`); } catch (e) { if (e.code === 'declined') return note('Not saved.'); if (e.code === 'rate_limited') return note('A save is already open. Finish that one first.'); }
     const im = new Image(); im.src = URL.createObjectURL(blob); im.alt = 'The stacked picture'; im.style = 'flex:1;min-height:0;object-fit:contain'; const shut = make('button', { textContent: 'Close', onclick: () => { URL.revokeObjectURL(im.src); $('pic').remove(); } });
     document.body.append(make('div', { id: 'pic', style: 'position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px' }, make('p', { style: 'margin:0', textContent: 'On a phone, press and hold the picture and choose Save to Photos. On a computer, right-click it and choose Save image.' }), im, shut)); shut.focus(); note('');
   } catch (e) { note(e.message || 'The picture could not be made.'); }
@@ -149,7 +152,7 @@ $('sample').onclick = async () => {
 };
 
 /* ---------- pick up where they left off ---------- */
-(async () => { const m = await store('meta', s => s.get('doll'), 'readonly'); if (!m && !base && !busy && !location.hash) go('lift', true); if (!m || base || busy) return; busy = 1;
+(async () => { let m = await store('meta', s => s.get('doll'), 'readonly'); try { const q = JSON.parse(localStorage.getItem('layer-doll')); if (m && q && q.at > (m.at || 0)) m = q; } catch {} if (!m && !base && !busy && !location.hash) go('lift', true); if (!m || base || busy) return; busy = 1;
   const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; layers = (await Promise.all(m.layers.map(load))).filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = m.current || null; dirty = !!m.dirty; $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; words(); draw(); fit(); } busy = 0; bar(); })();
 
 /* ---------- saved sets ----------
@@ -166,7 +169,7 @@ const readLocal = async () => { shelf.local = (await store('sets', s => s.getAll
 
 function bar() {
   const known = current && all().find(s => s.id === current.id); $('saveNew').hidden = !current; $('saveSet').disabled = saving || !base; $('saveNew').disabled = $('reset').disabled = saving;
-  $('saveSet').textContent = saving ? 'Saving…' : current && !dirty ? 'Saved' : current ? 'Save changes' : 'Save set'; if (!$('setName').placeholder) $('setName').placeholder = 'Untitled set'; return known;
+  $('saveSet').textContent = saving ? 'Saving…' : current && !dirty ? 'Saved' : current ? 'Save changes' : 'Save set'; $('saveSet').classList.toggle('main', !(current && !dirty)); if (!$('setName').placeholder) $('setName').placeholder = 'Untitled set'; return known;
 }
 $('setName').oninput = () => touch(); $('setName').onkeydown = e => { if (e.key === 'Enter') $('setName').blur(); };
 const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -211,7 +214,7 @@ function ask(text, options) { return new Promise(res => { const d = $('ask'); le
 async function safe() { // never lose an unsaved stack without asking
   if (!base || !dirty) return true; const a = await ask(current ? 'Save the changes to this set first?' : 'Save this stack as a set first?', [['Save', 'save', true], ['Don’t save', 'skip'], ['Cancel', null]]); return a === 'save' ? saveSet(false) : a === 'skip';
 }
-async function empty() { clearTimeout(timer); for (const p of [base, ...layers]) if (p) URL.revokeObjectURL(p.url); base = null; layers = []; gone = null; current = null; dirty = false; doll.textContent = ''; $('setName').value = ''; setNote(''); await store('pics', s => s.clear()); await store('meta', s => s.clear()); draw(); bar(); drawShelf(); }
+async function empty() { clearTimeout(timer); timer = 0; for (const p of [base, ...layers]) if (p) URL.revokeObjectURL(p.url); base = null; layers = []; gone = null; current = null; dirty = false; doll.textContent = ''; $('setName').value = ''; setNote(''); await store('pics', s => s.clear()); try { localStorage.removeItem('layer-doll'); } catch {} await store('meta', s => s.clear()); draw(); bar(); drawShelf(); }
 async function getPic(s, pic) {
   if (s.where === 'local') { const r = await store('setpics', q => q.get(pic), 'readonly'); if (!r) throw Error('missing'); return new Blob([r.buf], { type: r.type }); }
   const r = await fetch('/_blob/' + pic); if (!r.ok) throw Error('missing'); return r.blob();
@@ -244,9 +247,10 @@ $('setsNew').onclick = async () => { if (await safe()) { await empty(); note('')
 
 /* ---------- tabs ---------- */
 const TABS = ['lift', 'stack', 'sets'];
-function go(t, quiet) { if (!TABS.includes(t)) t = 'stack'; full(false); for (const x of TABS) { $(x).hidden = x !== t; $('tab-' + x).setAttribute('aria-selected', x === t); $('tab-' + x).tabIndex = x === t ? 0 : -1; } if (!quiet && location.hash.slice(1) !== t) location.hash = t; if (t === 'stack') fit(); if (t === 'sets') drawShelf(); scrollTo(0, 0); }
+function go(t, quiet) { if (!TABS.includes(t)) t = 'stack'; full(false); for (const x of TABS) { $(x).hidden = x !== t; $('tab-' + x).setAttribute('aria-selected', x === t); $('tab-' + x).tabIndex = x === t ? 0 : -1; } if (!quiet && location.hash.slice(1) !== t) history.pushState(null, '', '#' + t); // setting the hash itself would scroll the header away
+  if (t === 'stack') fit(); if (t === 'sets') drawShelf(); scrollTo(0, 0); }
 for (const x of TABS) { $('tab-' + x).onclick = () => go(x); $('tab-' + x).onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = TABS[(TABS.indexOf(x) + d + 3) % 3]; go(n); $('tab-' + n).focus(); } }; }
-addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && $(t).hidden) go(t, true); }); go(location.hash.slice(1) || 'stack', true);
+for (const ev of ['hashchange', 'popstate']) addEventListener(ev, () => { const t = location.hash.slice(1); if (TABS.includes(t) && $(t).hidden) go(t, true); }); go(location.hash.slice(1) || 'stack', true);
 
 /* ---------- what the Lift tab uses ---------- */
 window.layerStudio = { go, tidy, async clear() { return !busy && !saving && !opening && safe(); }, async batch(under, items) { // a fresh stack: the last picture ends up in front

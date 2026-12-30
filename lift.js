@@ -6,8 +6,9 @@ let W = 0, H = 0, ds = 1, cBase = null, cLayer = null, reg = null, box = null, r
 let cam = { s: 1, x: 0, y: 0, fit: 1 }, worker = null, seq = 0, busy = false, again = null, files = {}, waiting = {}, stamp = 0;
 
 /* ---------- worker ---------- */
+const helper = () => { const u = URL.createObjectURL(new Blob([`(${layerCore})(self)`], { type: 'text/javascript' })), w = new Worker(u); setTimeout(() => URL.revokeObjectURL(u), 10000); return w; };
 function hire() {
-  worker = new Worker(URL.createObjectURL(new Blob([`(${layerCore})(self)`], { type: 'text/javascript' })));
+  worker = helper();
   worker.onmessage = e => hear(e.data); worker.onerror = () => { worker.terminate(); worker = null; again = null; fail('The comparison stopped. The pictures may be too large for this device; try smaller copies.'); };
 }
 const opt = () => ({ sens: +$('sens').value, holes: +$('holes').value, shadows: $('shadows').checked, clean: $('clean').checked, move: $('move').checked });
@@ -163,15 +164,17 @@ $('showPic').onclick = () => make('layer', show); $('picClose').onclick = () => 
 
 /* ---------- on to the stack ---------- */
 const stackLink = () => { const b = document.createElement('button'); b.className = 'link small'; b.textContent = 'Open the stack'; b.style.marginLeft = '8px'; b.onclick = () => window.layerStudio.go('stack'); $('sent').append(b); };
-const hand = fresh => make('layer', async blob => {
+let handing = false;
+const hand = fresh => { if (handing) return; handing = true; setTimeout(() => { handing = false; }, 700); // two quick taps count as one
+ make('layer', async blob => {
   note(''); $('sent').textContent = 'Adding…'; const label = $('layerName').value.trim() || 'Layer', under = pics.B.small < 1 ? await new Promise(r => { worker.addEventListener('message', function f(e) { if (e.data.t === 'file' && e.data.kind === 'base') { worker.removeEventListener('message', f); r(e.data.blob); } }); worker.postMessage({ t: 'file', kind: 'base' }); }) : pics.B.file;
   if (target) { const said = await window.layerStudio.swap(target.id, blob, label); if (said) { $('sent').textContent = said; stackLink(); return; } target = null; }
   const said = await window.layerStudio.add(blob, label, under, fresh); $('sent').textContent = said; if (said.startsWith('Added') || said.startsWith('Started')) stackLink();
-});
+}); };
 $('toStack').onclick = () => hand(false); $('toNew').onclick = () => hand(true);
 
 /* ---------- getting pictures in ---------- */
-const MAX = 40e6;
+const MAX = self.layerRoom ? self.layerRoom.read : 40e6;
 async function read(file) {
   const im = new Image(), url = URL.createObjectURL(file);
   try { im.src = url; await im.decode(); } catch { throw Error(`${file.name || 'That file'} could not be opened as a picture. Try a JPEG, PNG or WebP.`); }
@@ -191,7 +194,7 @@ function start() {
   if (!worker) hire(); const { A, B } = pics; actions = []; undone = []; name = A.name; $('layerName').value = window.layerStudio.tidy(A.name); $('sent').textContent = ''; cBase = null; reg = null; target = null; $('toStack').textContent = 'Add to stack'; $('toNew').hidden = false;
   page.classList.add('ready'); $('lead').hidden = true; $('work').hidden = false; $('swap').hidden = false; $('intro').hidden = true; tools(); progress('Reading the pictures', .01);
   const a = A.px.slice().buffer, b = B.px.slice().buffer; send({ t: 'load', src: a, sw: A.w, sh: A.h, base: b, w: B.w, h: B.h, opt: opt() }, [a, b]);
-  if (A.small < 1 || B.small < 1) note('One picture was over 40 megapixels, so it was reduced to fit.'); else note('Full size, so it lines up when you stack it at the same position.');
+  if (A.small < 1 || B.small < 1) note(`A picture was over ${Math.round(MAX / 1e6)} megapixels, so it was made smaller to fit this device.`); else note('Full size, so it lines up when you stack it at the same position.');
 }
 for (const k of ['A', 'B']) { const f = $('file' + k), s = $('slot' + k); f.onchange = () => { take(k, f.files); f.value = ''; };
   s.ondragover = e => { e.preventDefault(); s.classList.add('over'); }; s.ondragleave = () => s.classList.remove('over'); s.ondrop = e => { e.preventDefault(); s.classList.remove('over'); take(k, e.dataTransfer.files); }; }
@@ -250,7 +253,7 @@ async function pick(files) {
 }
 function cards() {
   const L = shelfB.items, n = L.length - 1, ul = $('manyList'); let k = 0; $('goMany').hidden = n < 1; $('goMany').disabled = shelfB.busy; $('goMany').textContent = shelfB.done ? 'Open the stack' : `Lift ${n} ${n === 1 ? 'layer' : 'layers'}`; $('manyClear').hidden = !L.length || shelfB.busy;
-  $('manyPick').hidden = shelfB.busy; $('manyCleanRow').hidden = n < 1 || shelfB.busy || shelfB.done; $('manyPickText').textContent = L.length && !shelfB.done ? 'Add more pictures' : L.length ? 'Choose new pictures' : 'Choose pictures';
+  $('manyPick').classList.toggle('main', !L.length); $('manyPick').hidden = shelfB.busy; $('manyCleanRow').hidden = n < 1 || shelfB.busy || shelfB.done; $('manyPickText').textContent = L.length && !shelfB.done ? 'Add more pictures' : L.length ? 'Choose new pictures' : 'Choose pictures';
   $('manyLead').textContent = shelfB.done ? 'All done. Rename and reorder the layers in Stack, or touch one up here if its edge needs work.' : L.length > 1 ? 'Check the base is the plain picture, the one everything else goes on top of. Tap a different one to change it.' : 'Choose every picture together: the plain one, plus one for each thing you want as its own layer.';
   if (!$('batch').hidden && !page.classList.contains('ready')) $('lead').hidden = !!L.length; ul.replaceChildren(...L.map(it => { const isRoot = it === shelfB.root; if (!isRoot) k++; const pic = el('button', { className: 'shot', disabled: shelfB.busy || shelfB.done, onclick: () => { shelfB.root = it; shelfB.chosen = true; cards(); } }); pic.setAttribute('aria-pressed', isRoot); pic.setAttribute('aria-label', isRoot ? 'This is the base' : `Use picture ${L.indexOf(it) + 1} as the base`); const c = el('canvas', { width: it.thumb.width, height: it.thumb.height }); c.getContext('2d').drawImage(it.thumb, 0, 0); pic.append(c); if (isRoot) pic.append(el('span', { className: 'tag', textContent: 'Base' }));
     const li = el('li', {}, pic); it.label = it.name || `Layer ${k}`;
@@ -260,36 +263,36 @@ function cards() {
 const listed = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0];
 const reveal = async f => { const p = await read(f); p.thumb.width = p.thumb.height = 0; return p; };
 function liftPair(job, tick) { // one pair on its own helper, which is let go afterwards so memory is handed back between pictures
-  return new Promise((ok, no) => { const w = new Worker(URL.createObjectURL(new Blob([`(${layerCore})(self)`], { type: 'text/javascript' }))); let got = null; shelfB.stop = () => { w.terminate(); no(Error('stopped')); };
+  return new Promise((ok, no) => { const w = helper(); let got = null; shelfB.stop = () => { w.terminate(); no(Error('stopped')); };
     w.onerror = () => { w.terminate(); no(Error('This device ran out of room for that picture.')); };
     w.onmessage = ({ data: m }) => { if (m.t === 'tick') tick(m.msg, m.f); else if (m.t === 'fail') { w.terminate(); no(Error(m.msg)); } else if (m.t === 'layer') { got = m; if (!m.regions.length) { w.terminate(); ok({ none: true }); } else w.postMessage({ t: 'file', kind: 'layer' }); } else if (m.t === 'file') { w.terminate(); ok({ blob: m.blob, info: got.info, stats: got.stats, layer: got.layer }); } };
     w.postMessage(job, [job.src, job.base]); });
 }
 const asFile = async (px, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0); const b = await new Promise(r => c.toBlob(r, 'image/png')); c.width = c.height = 0; return new File([b], 'under.png', { type: 'image/png' }); };
 async function goMany() {
-  if (shelfB.done) return window.layerStudio.go('stack'); if (shelfB.busy || shelfB.items.length < 2) return; if (!(await window.layerStudio.clear())) return; shelfB.busy = true; for (const it of shelfB.items) { it.said = ''; it.id = null; it.blob = null; it.base = null; } cards();
+  if (shelfB.done) return window.layerStudio.go('stack'); if (shelfB.busy || shelfB.items.length < 2) return; if (!(await window.layerStudio.clear())) return; shelfB.busy = true; shelfB.halt = false; for (const it of shelfB.items) { it.said = ''; it.id = null; it.blob = null; it.base = null; } cards(); $('manyBusy').hidden = false; $('manyText').textContent = 'Getting ready…'; $('manyBar').style.width = '1%'; $('manyNote').textContent = '';
   const run = plan(), root = shelfB.root, made = []; let lock = null, stopped = false; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
   const bar = (i, t, f) => { $('manyBusy').hidden = false; $('manyText').textContent = `${run[i].label}, ${i + 1} of ${run.length}: ${t.charAt(0).toLowerCase() + t.slice(1)}`; $('manyBar').style.width = Math.round((i + f) / run.length * 100) + '%'; };
   try {
     let rootFile = root.file; const first = await reveal(root.file), W0 = first.w, H0 = first.h; if (first.small < 1) rootFile = await asFile(first.px, W0, H0); first.px = null;
-    for (const [i, it] of run.entries()) { bar(i, 'reading', .02); await wait0();
+    for (const [i, it] of run.entries()) { if (shelfB.halt) throw Error('stopped'); bar(i, 'reading', .02); await wait0();
       try {
         const up = it.under, src = await reveal(it.file); let under = await reveal(up === root ? rootFile : up.lined || rootFile), px = under.px, mixed = up !== root;
         const kin = new Set(), climb = q => { if (q === root || kin.has(q)) return; kin.add(q); climb(q.under); }; climb(up);
         for (const q of run) if (it.has.includes(q) && !kin.has(q) && q.blob) { const c = document.createElement('canvas'); c.width = W0; c.height = H0; const x = c.getContext('2d', { willReadFrequently: true }), url = URL.createObjectURL(q.blob), im = new Image(); im.src = url; await im.decode(); x.putImageData(new ImageData(px, W0, H0), 0, 0); x.drawImage(im, 0, 0); px = x.getImageData(0, 0, W0, H0).data; URL.revokeObjectURL(url); c.width = c.height = 0; mixed = true; }
         if (mixed) it.base = await asFile(px, W0, H0); under = null; const needed = run.some(q => q.under === it), keep = needed ? px.slice() : null;
-        const r = await liftPair({ t: 'load', id: 1, src: src.px.buffer, sw: src.w, sh: src.h, base: px.buffer, w: W0, h: H0, opt: opt() }, (t, f) => bar(i, t, f));
+        if (shelfB.halt) throw Error('stopped'); const r = await liftPair({ t: 'load', id: 1, src: src.px.buffer, sw: src.w, sh: src.h, base: px.buffer, w: W0, h: H0, opt: opt() }, (t, f) => bar(i, t, f));
         const over = it.has.map(q => q.label); if (r.none) { it.said = over.length ? `Nothing new beyond ${listed(over)}.` : 'No difference from the base.'; it.lined = up === root ? null : up.lined; }
         else { it.blob = r.blob; made.push(it); it.said = over.length ? `Lifted from over ${listed(over)}.` : r.info.noise > 7 ? 'Lifted, but this picture differs from the base almost everywhere, so check its edge.' : 'Lifted.';
           if (needed) { const L = new Uint8ClampedArray(r.layer); for (let p = 0; p < keep.length; p += 4) { const a = L[p + 3]; if (a) for (let c = 0; c < 3; c++) keep[p + c] = (L[p + c] * a + keep[p + c] * (255 - a)) / 255; } it.lined = await asFile(keep, W0, H0); } }
       } catch (e) { if (e.message === 'stopped') throw e; it.said = e.message || 'This one could not be lifted.'; }
       cards(); }
-    if (made.length) { const ids = await window.layerStudio.batch(rootFile, made.map(it => ({ blob: it.blob, name: it.label }))); made.forEach((it, i) => { it.id = ids[i]; }); shelfB.done = true; shelfB.rootFile = rootFile; }
+    if (shelfB.halt) throw Error('stopped'); if (made.length) { const ids = await window.layerStudio.batch(rootFile, made.map(it => ({ blob: it.blob, name: it.label }))); made.forEach((it, i) => { it.id = ids[i]; }); shelfB.done = true; shelfB.rootFile = rootFile; }
     const lost = run.length - made.length; $('manyNote').textContent = made.length ? `${made.length} ${made.length === 1 ? 'layer is' : 'layers are'} in your stack${lost ? `, and ${lost} ${lost === 1 ? 'picture' : 'pictures'} gave nothing to lift` : ''}.` : 'None of these pictures gave a layer. Check that the right one is marked as the base.';
   } catch (e) { stopped = e.message === 'stopped'; $('manyNote').textContent = stopped ? 'Stopped. Nothing was added to the stack.' : e.message || 'That did not work.'; }
   for (const it of run) it.lined = null; try { lock?.release(); } catch {} shelfB.busy = false; $('manyBusy').hidden = true; cards(); if (made.length && !stopped && shelfB.done && !page.hidden && made.length === run.length) window.layerStudio.go('stack');
 }
 async function touchUp(it) { if (busy) return; target = { id: it.id, name: it.label }; many(false); $('warn').hidden = true; const keep = target; try { place('A', null); place('B', null); place('A', await read(it.file)); place('B', await read(it.base || shelfB.rootFile)); } catch (e) { return fail(e.message); } start(); target = keep; $('layerName').value = it.label; $('toStack').textContent = 'Update the layer in the stack'; $('toNew').hidden = true; }
-$('manyFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; pick(f); }; $('goMany').onclick = goMany; $('manyStop').onclick = () => shelfB.stop?.(); $('manyClear').onclick = () => { Object.assign(shelfB, { items: [], root: null, chosen: false, done: false }); $('manyNote').textContent = ''; cards(); };
+$('manyFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; pick(f); }; $('goMany').onclick = goMany; $('manyStop').onclick = () => { shelfB.halt = true; $('manyText').textContent = 'Stopping…'; shelfB.stop?.(); }; $('manyClear').onclick = () => { Object.assign(shelfB, { items: [], root: null, chosen: false, done: false }); $('manyNote').textContent = ''; cards(); };
 $('batch').ondragover = e => { e.preventDefault(); }; $('batch').ondrop = e => { e.preventDefault(); pick(e.dataTransfer.files); }; cards();
 }

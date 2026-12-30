@@ -104,6 +104,6 @@ $('done').onclick = async () => {
   busy = true; tools(); const b = await new Promise(r => cur.toBlob(r, 'image/png')); if (!b) { busy = false; tools(); return say('This device ran out of room to keep that. Try again.'); } close(b);
 };
 window.layerClean = ({ name, img: pic, under: u }) => new Promise(ok => {
-  open = ok; W = pic.naturalWidth; H = pic.naturalHeight; [cur, cx] = canvas(W, H, true); cx.drawImage(pic, 0, 0); let ox; [old, ox] = canvas(W, H); ox.drawImage(pic, 0, 0); under = u; tool = 'erase'; look = 'base'; stale = true; sure = false; $('cancel').textContent = 'Cancel'; $('title').textContent = name; root.showModal(); fit(); say(''); tools(); draw();
+  const k = Math.min(1, Math.sqrt(self.layerRoom.canvas / (pic.naturalWidth * pic.naturalHeight))); open = ok; W = Math.floor(pic.naturalWidth * k); H = Math.floor(pic.naturalHeight * k); [cur, cx] = canvas(W, H, true); cx.drawImage(pic, 0, 0, W, H); let ox; [old, ox] = canvas(W, H); ox.drawImage(pic, 0, 0, W, H); under = u && { img: u.img, x: u.x * k, y: u.y * k, w: u.w * k, h: u.h * k }; tool = 'erase'; look = 'base'; stale = true; sure = false; $('cancel').textContent = 'Cancel'; $('title').textContent = name; root.showModal(); fit(); say(''); tools(); draw();
 });
 }
