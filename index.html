@@ -39,6 +39,8 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-botto
 .card .open{display:block;width:100%;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--tray);aspect-ratio:3/4}.card img{width:100%;height:100%;object-fit:contain;display:block}
 .card .field{margin-top:6px;padding:8px;background:none;border-color:transparent}.card .field:hover,.card .field:focus{border-color:var(--line);background:var(--tray)}
 .card .meta{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:9px}.card .meta button{padding:6px 10px}
+#lift .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 10px;list-style:none;margin:0 0 14px;padding:0}#lift .picks .shot{position:relative;display:block;width:100%;aspect-ratio:3/4;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:var(--tray)}#lift .picks .shot:disabled{opacity:1}#lift .picks .shot[aria-pressed=true]{border-color:var(--film)}#lift .picks canvas{width:100%;height:100%;object-fit:contain;display:block}#lift .picks .tag{position:absolute;left:6px;bottom:6px;padding:4px 10px;border-radius:6px;background:var(--film);color:var(--on);font-weight:650;font-size:14px}#lift .picks .field{margin-top:6px;padding:8px}#lift .picks p{margin:4px 0 0}
+#lift #lift-manyPick{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}#lift #lift-manyFile{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0}#lift #lift-manyPick:focus-within{outline:3px solid var(--film);outline-offset:2px}
 dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink);box-shadow:0 10px 50px rgba(0,0,0,.45)}dialog::backdrop{background:rgba(0,0,0,.5)}dialog .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}dialog .bar button{flex:1 1 auto}
 
 #lift h1{font-size:clamp(26px,5vw,36px);line-height:1.05;font-weight:650;margin:0 0 6px;letter-spacing:-.015em}
@@ -147,7 +149,13 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
 </style></head><body>
 <main>
 <header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Lift</button><button role="tab" id="tab-stack" aria-controls="stack">Stack</button><button role="tab" id="tab-sets" aria-controls="sets">Sets</button></div></header>
-<div id="lift" role="tabpanel" aria-labelledby="tab-lift" hidden><p class="soft" id="lift-lead">Give it two shots of the same scene. Whatever is in the first and not in the second comes off as its own see-through layer.</p>
+<div id="lift" role="tabpanel" aria-labelledby="tab-lift" hidden><p class="soft" id="lift-lead">Give it pictures of the same scene with something added in each. What was added comes off as its own see-through layer.</p>
+<div class="seg" role="group" aria-label="How many" style="margin:0 0 14px"><button id="lift-modeMany" aria-pressed="true">Several at once</button><button id="lift-modeOne" aria-pressed="false">One layer</button></div>
+<div id="lift-batch"><p class="soft" id="lift-manyLead"></p><ul class="picks" id="lift-manyList"></ul>
+<div class="row" style="flex-wrap:wrap"><button class="main" id="lift-goMany" hidden></button><label class="btn" id="lift-manyPick"><span id="lift-manyPickText"></span><input type="file" id="lift-manyFile" accept="image/*" multiple></label><button id="lift-manyClear" hidden>Clear</button></div>
+<div id="lift-manyBusy" role="status" hidden style="margin-top:12px"><span class="small" id="lift-manyText"></span><div class="bar"><i id="lift-manyBar"></i></div><p class="small soft" style="margin:8px 0 0">Keep this open until it finishes.</p><button class="link small" id="lift-manyStop">Stop</button></div>
+<p class="small" id="lift-manyNote" role="status" style="margin-top:12px"></p></div>
+<div id="lift-pair" hidden>
 <div class="slots">
   <div class="slot" id="lift-slotA"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="112" r="46" fill="var(--soft)" opacity=".35"/><path d="M50 84h100l-14-8c-4-30-14-42-36-42S68 46 64 76z" fill="var(--film)"/></svg>
     <span class="txt"><b>With it</b><br class="hint"><span class="small soft hint">Tap to choose, or pick both at once</span></span><input type="file" id="lift-fileA" accept="image/*" multiple aria-label="Choose the picture with the extra thing in it"></div>
@@ -193,6 +201,7 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
   </div>
 </div>
 <div class="pic" id="lift-pic" hidden><p style="margin:0">On a phone, press and hold the picture and choose <b>Save to Photos</b>. On a computer, right-click it and choose <b>Save image</b>.</p><img id="lift-picImg" alt="The lifted layer"><button id="lift-picClose">Close</button></div></div>
+</div>
 <div id="stack" role="tabpanel" aria-labelledby="tab-stack"><p class="soft" id="lead">Set a base picture, then dress it. Add as many see-through layers as you like, and switch each one on or off, at once or as a slow fade.</p>
 <div id="first">
   <div class="start"><svg viewBox="0 0 150 120" aria-hidden="true"><path d="M10 88l65-26 65 26-65 26z" fill="var(--soft)" opacity=".45"/><path d="M10 64l65-26 65 26-65 26z" fill="var(--film)" opacity=".55"/><path d="M10 40l65-26 65 26-65 26z" fill="var(--film)"/></svg>

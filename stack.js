@@ -143,7 +143,7 @@ $('sample').onclick = async () => {
 };
 
 /* ---------- pick up where they left off ---------- */
-(async () => { const m = await store('meta', s => s.get('doll'), 'readonly'); if (!m || base || busy) return; busy = 1;
+(async () => { const m = await store('meta', s => s.get('doll'), 'readonly'); if (!m && !base && !busy && !location.hash) go('lift', true); if (!m || base || busy) return; busy = 1;
   const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; layers = (await Promise.all(m.layers.map(load))).filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = m.current || null; dirty = !!m.dirty; $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; words(); draw(); fit(); } busy = 0; bar(); })();
 
 /* ---------- saved sets ----------
@@ -243,7 +243,12 @@ for (const x of TABS) { $('tab-' + x).onclick = () => go(x); $('tab-' + x).onkey
 addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && $(t).hidden) go(t, true); }); go(location.hash.slice(1) || 'stack', true);
 
 /* ---------- what the Lift tab uses ---------- */
-window.layerStudio = { go, tidy, async add(blob, name, under, fresh) {
+window.layerStudio = { go, tidy, async clear() { return !busy && !saving && !opening && safe(); }, async batch(under, items) { // a fresh stack: the last picture ends up in front
+  await empty(); busy = 1; try { const o = await open(under); await setBase(under, o.im); URL.revokeObjectURL(o.url); const ids = [];
+    for (const it of items) { const q = await open(it.blob), p = await makeLayer(it.blob, q.im, bounds(q.im, q.im.naturalWidth, q.im.naturalHeight)); URL.revokeObjectURL(q.url); p.name = it.name; layers.unshift(p); ids.push(p.id); } draw(); fit(); touch(); return ids; } finally { busy = 0; }
+}, async swap(id, blob, name) { // a touched-up layer takes its old place, switch and strength
+  const i = layers.findIndex(l => l.id === id); if (i < 0 || busy || saving) return ''; busy = 1; try { const q = await open(blob), p = await makeLayer(blob, q.im, bounds(q.im, q.im.naturalWidth, q.im.naturalHeight)), old = layers[i]; URL.revokeObjectURL(q.url); store('pics', s => s.delete(p.id)); p.id = id; await keepPic(p); Object.assign(p, { name, on: old.on, op: old.op }); layers[i] = p; URL.revokeObjectURL(old.url); draw(); touch(); return `Updated “${name}” in the stack.`; } finally { busy = 0; }
+}, async add(blob, name, under, fresh) {
   if (busy || saving || opening) return 'The stack is busy. Try again in a moment.'; if (fresh) { if (!(await safe())) return ''; await empty(); } busy = 1;
   try { const first = !base; if (first) { const o = await open(under); await setBase(under, o.im); URL.revokeObjectURL(o.url); }
     const o = await open(blob), p = await makeLayer(blob, o.im, bounds(o.im, o.im.naturalWidth, o.im.naturalHeight)); URL.revokeObjectURL(o.url); p.name = name; layers.unshift(p); draw(); touch(); busy = 0;

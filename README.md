@@ -2,7 +2,7 @@
 
 A picture layer tool that runs in the browser and installs to a phone's home screen.
 
-- **Lift:** give it two nearly identical pictures. It compares them and takes off what differs as a see-through layer.
+- **Lift:** give it a plain picture and any number of near-identical ones with something added. It compares them and takes off each addition as a see-through layer.
 - **Stack:** set a base picture, add as many layers as you like, name them, reorder them, and switch or fade each one.
 - **Sets:** save a base with its layers, names, order and settings, and open it again later.
 

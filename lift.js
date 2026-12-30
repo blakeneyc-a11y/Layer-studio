@@ -159,9 +159,11 @@ $('savePng').onclick = () => make('layer', b => save('layer', b)); $('savePsd').
 $('showPic').onclick = () => make('layer', show); $('picClose').onclick = () => { $('pic').hidden = true; };
 
 /* ---------- on to the stack ---------- */
+const stackLink = () => { const b = document.createElement('button'); b.className = 'link small'; b.textContent = 'Open the stack'; b.style.marginLeft = '8px'; b.onclick = () => window.layerStudio.go('stack'); $('sent').append(b); };
 const hand = fresh => make('layer', async blob => {
   note(''); $('sent').textContent = 'Adding…'; const label = $('layerName').value.trim() || 'Layer', under = pics.B.small < 1 ? await new Promise(r => { worker.addEventListener('message', function f(e) { if (e.data.t === 'file' && e.data.kind === 'base') { worker.removeEventListener('message', f); r(e.data.blob); } }); worker.postMessage({ t: 'file', kind: 'base' }); }) : pics.B.file;
-  const said = await window.layerStudio.add(blob, label, under, fresh); $('sent').textContent = said; if (said.startsWith('Added') || said.startsWith('Started')) { const b = document.createElement('button'); b.className = 'link small'; b.textContent = 'Open the stack'; b.style.marginLeft = '8px'; b.onclick = () => window.layerStudio.go('stack'); $('sent').append(b); }
+  if (target) { const said = await window.layerStudio.swap(target.id, blob, label); if (said) { $('sent').textContent = said; stackLink(); return; } target = null; }
+  const said = await window.layerStudio.add(blob, label, under, fresh); $('sent').textContent = said; if (said.startsWith('Added') || said.startsWith('Started')) stackLink();
 });
 $('toStack').onclick = () => hand(false); $('toNew').onclick = () => hand(true);
 
@@ -178,12 +180,12 @@ async function read(file) {
 }
 function place(k, p) { pics[k] = p; const s = $('slot' + k); s.querySelector('canvas')?.remove(); if (p) s.prepend(p.thumb); s.classList.toggle('full', !!p); }
 async function take(k, list) {
-  list = [...list].filter(f => !f.type || f.type.startsWith('image/')); if (!list.length) return; $('warn').hidden = true;
+  list = [...list].filter(f => !f.type || f.type.startsWith('image/')); if (!list.length) return; if (list.length > 2) { many(true); return pick(list); } $('warn').hidden = true;
   try { place(k, await read(list[0])); if (list[1]) place(k === 'A' ? 'B' : 'A', await read(list[1])); } catch (e) { return fail(e.message); }
   if (pics.A && pics.B) start();
 }
 function start() {
-  if (!worker) hire(); const { A, B } = pics; actions = []; undone = []; name = A.name; $('layerName').value = window.layerStudio.tidy(A.name); $('sent').textContent = ''; cBase = null; reg = null;
+  if (!worker) hire(); const { A, B } = pics; actions = []; undone = []; name = A.name; $('layerName').value = window.layerStudio.tidy(A.name); $('sent').textContent = ''; cBase = null; reg = null; target = null; $('toStack').textContent = 'Add to stack'; $('toNew').hidden = false;
   page.classList.add('ready'); $('lead').hidden = true; $('work').hidden = false; $('swap').hidden = false; $('intro').hidden = true; tools(); progress('Reading the pictures', .01);
   const a = A.px.slice().buffer, b = B.px.slice().buffer; send({ t: 'load', src: a, sw: A.w, sh: A.h, base: b, w: B.w, h: B.h, opt: opt() }, [a, b]);
   if (A.small < 1 || B.small < 1) note('One picture was over 40 megapixels, so it was reduced to fit.'); else note('Full size, so it lines up when you stack it at the same position.');
@@ -202,4 +204,89 @@ $('sample').onclick = async () => {
   take('A', [await paintOne(true), await paintOne(false)]);
 };
 tools();
+
+/* ---------- several at once ----------
+   Everything is measured against the base. A picture that still shows another picture's layer (a jacket worn over the
+   T-shirt from a different photo) is compared with that photo instead, so only what is new comes off. */
+const shelfB = { items: [], root: null, run: 0, busy: false, done: false }, el = (t, p, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+const plainName = n => { const t = window.layerStudio.tidy(n); return /^(img|image|photo|picture|pxl|dsc[fn]?|screenshot|fullsizerender|chatgpt|generated)?[\s\d()_.,:-]*$/i.test(t) || /^[0-9a-f -]{16,}$/i.test(t) ? '' : t; };
+let target = null;
+function many(on) { $('pair').hidden = on; $('batch').hidden = !on; $('modeOne').setAttribute('aria-pressed', !on); $('modeMany').setAttribute('aria-pressed', on); if (!on) fit(); }
+$('modeOne').onclick = () => many(false); $('modeMany').onclick = () => many(true);
+
+const LO = 256, wait0 = () => new Promise(r => setTimeout(r, 0));
+async function glance(file) { // a small, slightly softened copy is enough to work out who wears what
+  const im = new Image(), url = URL.createObjectURL(file); im.src = url; try { await im.decode(); } catch { URL.revokeObjectURL(url); throw Error(`${file.name || 'One file'} could not be opened as a picture, so it was left out.`); }
+  const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, 700 / Math.max(w, h)), t = document.createElement('canvas'); t.width = Math.max(1, Math.round(w * k)); t.height = Math.max(1, Math.round(h * k)); const x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, t.width, t.height); URL.revokeObjectURL(url); return { file, w, h, thumb: t };
+}
+function small(it, w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(it.thumb, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }
+const gap = (a, b, i) => Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+const skin = (d, i) => { const r = d[i], g = d[i + 1], b = d[i + 2]; return r > 70 && r > g + 8 && g > b - 4 && r - b > 18 && r - b < 130 && r - g < 75; };
+function lowres() { const f = shelfB.items[0], k = Math.min(1, LO / Math.max(f.w, f.h)), w = Math.max(8, Math.round(f.w * k)), h = Math.max(8, Math.round(f.h * k)); for (const it of shelfB.items) it.lo = small(it, w, h); return w * h; }
+function guessBase() { // the plain picture: the one where the most bare skin shows, or failing that the one closest to all the others
+  const L = shelfB.items, n = lowres(), bare = L.map(() => 0), sum = L.map(() => 0); let moving = 0;
+  for (let p = 0; p < n; p++) { const i = p * 4; let hi = 0; for (let a = 1; a < L.length; a++) hi = Math.max(hi, gap(L[0].lo, L[a].lo, i)); if (hi < 24) continue; moving++; L.forEach((it, a) => { if (skin(it.lo, i)) bare[a]++; }); for (let a = 0; a < L.length; a++) for (let b = 0; b < a; b++) if (gap(L[a].lo, L[b].lo, i) > 24) { sum[a]++; sum[b]++; } }
+  const order = bare.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]); if (moving && order[0][0] > order[1][0] * 1.08 && order[0][0] - order[1][0] > moving * .015) return L[order[0][1]]; return L[sum.indexOf(Math.min(...sum))];
+}
+function plan() { // which pictures already contain which others' layers
+  const root = shelfB.root, n = lowres(), L = shelfB.items.filter(it => it !== root), B = root.lo; root.has = [];
+  for (const it of L) { it.area = 0; for (let p = 0; p < n; p++) if (gap(it.lo, B, p * 4) > 24) it.area++; }
+  for (const it of L) it.has = L.filter(q => { if (q === it || q.area < n * .0008) return false; let on = 0, off = 0, all = 0; for (let p = 0; p < n; p++) { const i = p * 4; if (gap(q.lo, B, i) <= 30) continue; all++; const a = gap(it.lo, q.lo, i), b = gap(it.lo, B, i); if (a <= 6 && b > 24) on++; else if (b <= 6) off++; } return on > all * .12 && on > off * 4; });
+  for (const it of L) it.has = it.has.filter(q => !(q.has.includes(it) && (q.area > it.area || (q.area === it.area && L.indexOf(q) > L.indexOf(it))))); // two of the same: keep one direction
+  const away = (a, b) => { let c = 0; for (let p = 0; p < n; p++) if (gap(a.lo, b.lo, p * 4) > 24) c++; return c; };
+  for (const it of L) { it.under = it.has.reduce((m, q) => { const d = away(it, q); return !m || d < m.d ? { q, d } : m; }, null)?.q || root; }
+  const out = [], seen = new Set(), visit = it => { if (seen.has(it)) return; seen.add(it); for (const q of it.has) visit(q); out.push(it); }; for (const it of L) visit(it); return out;
+}
+
+async function pick(files) {
+  files = [...files].filter(f => !f.type || f.type.startsWith('image/')); if (!files.length || shelfB.busy) return; const bad = [], old = shelfB.done ? [] : shelfB.items, add = []; $('manyNote').textContent = 'Reading the pictures…';
+  for (const f of files) try { add.push(await glance(f)); } catch (e) { bad.push(e.message); }
+  shelfB.items = [...old, ...add]; shelfB.done = false; let k = 0; for (const it of shelfB.items) if (it.name == null) it.name = plainName(it.file.name || '');
+  if (shelfB.items.length > 1 && !(old.length && shelfB.chosen)) { shelfB.root = guessBase(); shelfB.chosen = false; }
+  $('manyNote').textContent = bad.join(' '); cards();
+}
+function cards() {
+  const L = shelfB.items, n = L.length - 1, ul = $('manyList'); let k = 0; $('goMany').hidden = n < 1; $('goMany').disabled = shelfB.busy; $('goMany').textContent = shelfB.done ? 'Open the stack' : `Lift ${n} ${n === 1 ? 'layer' : 'layers'}`; $('manyClear').hidden = !L.length || shelfB.busy;
+  $('manyPick').hidden = shelfB.busy; $('manyPickText').textContent = L.length && !shelfB.done ? 'Add more pictures' : L.length ? 'Choose new pictures' : 'Choose pictures';
+  $('manyLead').textContent = shelfB.done ? 'All done. Rename and reorder the layers in Stack, or touch one up here if its edge needs work.' : L.length > 1 ? 'Check the base is the plain picture, the one everything else goes on top of. Tap a different one to change it.' : 'Choose every picture together: the plain one, plus one for each thing you want as its own layer.';
+  if (!$('batch').hidden && !page.classList.contains('ready')) $('lead').hidden = !!L.length; ul.replaceChildren(...L.map(it => { const isRoot = it === shelfB.root; if (!isRoot) k++; const pic = el('button', { className: 'shot', disabled: shelfB.busy || shelfB.done, onclick: () => { shelfB.root = it; shelfB.chosen = true; cards(); } }); pic.setAttribute('aria-pressed', isRoot); pic.setAttribute('aria-label', isRoot ? 'This is the base' : `Use picture ${L.indexOf(it) + 1} as the base`); const c = el('canvas', { width: it.thumb.width, height: it.thumb.height }); c.getContext('2d').drawImage(it.thumb, 0, 0); pic.append(c); if (isRoot) pic.append(el('span', { className: 'tag', textContent: 'Base' }));
+    const li = el('li', {}, pic); it.label = it.name || `Layer ${k}`;
+    if (!isRoot) { const f = el('input', { className: 'field', value: it.name || '', placeholder: `Layer ${k}`, maxLength: 80, autocomplete: 'off', enterKeyHint: 'done' }); f.setAttribute('aria-label', 'Layer name'); f.disabled = shelfB.busy || shelfB.done; f.oninput = () => { it.name = f.value.trim(); it.label = it.name || f.placeholder; }; f.onkeydown = e => { if (e.key === 'Enter') f.blur(); }; li.append(f); }
+    if (it.said && !isRoot) li.append(el('p', { className: 'small soft', textContent: it.said })); if (it.id && shelfB.done) li.append(el('button', { className: 'link small', textContent: 'Touch up', onclick: () => touchUp(it) })); return li; }));
+}
+const listed = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0];
+const reveal = async f => { const p = await read(f); p.thumb.width = p.thumb.height = 0; return p; };
+function liftPair(job, tick) { // one pair on its own helper, which is let go afterwards so memory is handed back between pictures
+  return new Promise((ok, no) => { const w = new Worker(URL.createObjectURL(new Blob([`(${layerCore})(self)`], { type: 'text/javascript' }))); let got = null; shelfB.stop = () => { w.terminate(); no(Error('stopped')); };
+    w.onerror = () => { w.terminate(); no(Error('This device ran out of room for that picture.')); };
+    w.onmessage = ({ data: m }) => { if (m.t === 'tick') tick(m.msg, m.f); else if (m.t === 'fail') { w.terminate(); no(Error(m.msg)); } else if (m.t === 'layer') { got = m; if (!m.regions.length) { w.terminate(); ok({ none: true }); } else w.postMessage({ t: 'file', kind: 'layer' }); } else if (m.t === 'file') { w.terminate(); ok({ blob: m.blob, info: got.info, stats: got.stats, layer: got.layer }); } };
+    w.postMessage(job, [job.src, job.base]); });
+}
+const asFile = async (px, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0); const b = await new Promise(r => c.toBlob(r, 'image/png')); c.width = c.height = 0; return new File([b], 'under.png', { type: 'image/png' }); };
+async function goMany() {
+  if (shelfB.done) return window.layerStudio.go('stack'); if (shelfB.busy || shelfB.items.length < 2) return; if (!(await window.layerStudio.clear())) return; shelfB.busy = true; for (const it of shelfB.items) { it.said = ''; it.id = null; it.blob = null; it.base = null; } cards();
+  const run = plan(), root = shelfB.root, made = []; let lock = null, stopped = false; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  const bar = (i, t, f) => { $('manyBusy').hidden = false; $('manyText').textContent = `${run[i].label}, ${i + 1} of ${run.length}: ${t.charAt(0).toLowerCase() + t.slice(1)}`; $('manyBar').style.width = Math.round((i + f) / run.length * 100) + '%'; };
+  try {
+    let rootFile = root.file; const first = await reveal(root.file), W0 = first.w, H0 = first.h; if (first.small < 1) rootFile = await asFile(first.px, W0, H0); first.px = null;
+    for (const [i, it] of run.entries()) { bar(i, 'reading', .02); await wait0();
+      try {
+        const up = it.under, src = await reveal(it.file); let under = await reveal(up === root ? rootFile : up.lined || rootFile), px = under.px, mixed = up !== root;
+        const kin = new Set(), climb = q => { if (q === root || kin.has(q)) return; kin.add(q); climb(q.under); }; climb(up);
+        for (const q of run) if (it.has.includes(q) && !kin.has(q) && q.blob) { const c = document.createElement('canvas'); c.width = W0; c.height = H0; const x = c.getContext('2d', { willReadFrequently: true }), url = URL.createObjectURL(q.blob), im = new Image(); im.src = url; await im.decode(); x.putImageData(new ImageData(px, W0, H0), 0, 0); x.drawImage(im, 0, 0); px = x.getImageData(0, 0, W0, H0).data; URL.revokeObjectURL(url); c.width = c.height = 0; mixed = true; }
+        if (mixed) it.base = await asFile(px, W0, H0); under = null; const needed = run.some(q => q.under === it), keep = needed ? px.slice() : null;
+        const r = await liftPair({ t: 'load', id: 1, src: src.px.buffer, sw: src.w, sh: src.h, base: px.buffer, w: W0, h: H0, opt: opt() }, (t, f) => bar(i, t, f));
+        const over = it.has.map(q => q.label); if (r.none) { it.said = over.length ? `Nothing new beyond ${listed(over)}.` : 'No difference from the base.'; it.lined = up === root ? null : up.lined; }
+        else { it.blob = r.blob; made.push(it); it.said = over.length ? `Lifted from over ${listed(over)}.` : r.info.noise > 7 ? 'Lifted, but this picture differs from the base almost everywhere, so check its edge.' : 'Lifted.';
+          if (needed) { const L = new Uint8ClampedArray(r.layer); for (let p = 0; p < keep.length; p += 4) { const a = L[p + 3]; if (a) for (let c = 0; c < 3; c++) keep[p + c] = (L[p + c] * a + keep[p + c] * (255 - a)) / 255; } it.lined = await asFile(keep, W0, H0); } }
+      } catch (e) { if (e.message === 'stopped') throw e; it.said = e.message || 'This one could not be lifted.'; }
+      cards(); }
+    if (made.length) { const ids = await window.layerStudio.batch(rootFile, made.map(it => ({ blob: it.blob, name: it.label }))); made.forEach((it, i) => { it.id = ids[i]; }); shelfB.done = true; shelfB.rootFile = rootFile; }
+    const lost = run.length - made.length; $('manyNote').textContent = made.length ? `${made.length} ${made.length === 1 ? 'layer is' : 'layers are'} in your stack${lost ? `, and ${lost} ${lost === 1 ? 'picture' : 'pictures'} gave nothing to lift` : ''}.` : 'None of these pictures gave a layer. Check that the right one is marked as the base.';
+  } catch (e) { stopped = e.message === 'stopped'; $('manyNote').textContent = stopped ? 'Stopped. Nothing was added to the stack.' : e.message || 'That did not work.'; }
+  for (const it of run) it.lined = null; try { lock?.release(); } catch {} shelfB.busy = false; $('manyBusy').hidden = true; cards(); if (made.length && !stopped && shelfB.done && !page.hidden && made.length === run.length) window.layerStudio.go('stack');
+}
+async function touchUp(it) { if (busy) return; target = { id: it.id, name: it.label }; many(false); $('warn').hidden = true; const keep = target; try { place('A', null); place('B', null); place('A', await read(it.file)); place('B', await read(it.base || shelfB.rootFile)); } catch (e) { return fail(e.message); } start(); target = keep; $('layerName').value = it.label; $('toStack').textContent = 'Update the layer in the stack'; $('toNew').hidden = true; }
+$('manyFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; pick(f); }; $('goMany').onclick = goMany; $('manyStop').onclick = () => shelfB.stop?.(); $('manyClear').onclick = () => { Object.assign(shelfB, { items: [], root: null, chosen: false, done: false }); $('manyNote').textContent = ''; cards(); };
+$('batch').ondragover = e => { e.preventDefault(); }; $('batch').ondrop = e => { e.preventDefault(); pick(e.dataTransfer.files); }; cards();
 }
