@@ -9,7 +9,7 @@ const db = new Promise(res => { try { const r = indexedDB.open('layer-stacker', 
 async function store(name, fn, mode = 'readwrite') { const d = await db; if (!d) return; return new Promise(res => { try { const t = d.transaction(name, mode), q = fn(t.objectStore(name)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => { if (mode === 'readwrite') note('This browser is out of room, so the newest pictures may be missing next time.'); res(); }; } catch { res(); } }); }
 const plain = p => ({ id: p.id, name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, asset: p.asset || null }); let timer = 0;
 const touch = () => { dirty = true; bar(); remember(); };
-const flush = () => { clearTimeout(timer); if (!timer) return; timer = 0; if (!base) return; const m = { base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value, at: Date.now() };
+const flush = () => { clearTimeout(timer); if (!timer) return; timer = 0; if (!base) return; const m = { base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value, play: playSet(), at: Date.now() };
   try { localStorage.setItem('layer-doll', JSON.stringify(m)); } catch {} store('meta', s => s.put(m, 'doll')); }; // the first is finished before the page can close, the second may not be
 const remember = () => { clearTimeout(timer); timer = setTimeout(flush, 250); };
 for (const [w, t] of [[window, 'pagehide'], [document, 'visibilitychange']]) w.addEventListener(t, () => flush()); // a phone may close the app the moment it is left
@@ -57,13 +57,14 @@ async function take(files, want) {
 
 /* ---------- the stack ---------- */
 function draw() {
+  halt();
   $('first').hidden = $('lead').hidden = !!base; $('work').hidden = !base; if (!base) return;
   const want = [base, ...[...layers].reverse()]; // back to front
   want.forEach((p, i) => { const s = p.el.style; s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px'; s.zIndex = i; if (p.el.parentNode !== doll) { s.transitionDuration = '0s'; s.opacity = p.on ? p.op : 0; doll.append(p.el); } });
   for (const e of [...doll.children]) if (!want.some(p => p.el === e)) e.remove();
   doll.style.width = base.w + 'px'; doll.style.height = base.h + 'px'; $('baseThumb').src = base.url; if (document.activeElement !== $('baseName')) $('baseName').value = base.name; list();
 }
-function show(p, on) { p.on = on; p.el.style.transitionDuration = ($('fade').checked ? +$('secs').value : 0) + 's'; p.el.style.opacity = on ? p.op : 0; if (p.box) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); remember(); }
+function show(p, on) { halt(); p.on = on; p.el.style.transitionDuration = ($('fade').checked ? +$('secs').value : 0) + 's'; p.el.style.opacity = on ? p.op : 0; if (p.box) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); playBar(); remember(); }
 const ICON = { grip: '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M2 4h12v2H2zM2 9h12v2H2zM2 14h12v2H2z"/></svg>', more: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg>' };
 const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function list() {
@@ -76,18 +77,18 @@ function list() {
     name.oninput = () => { p.name = name.value.trim() || 'Layer'; p.chip.textContent = p.name; label(); touch(); }; name.onblur = () => { name.value = p.name; }; name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
     li.append(make('div', { className: 'row' }, grip, make('img', { className: 'thumb', src: p.url, alt: '' }), name, more, make('label', { className: 'sw' }, box)));
     const out = make('output', { textContent: Math.round(p.op * 100) + '%' }), op = make('input', { type: 'range', min: 0, max: 100, value: Math.round(p.op * 100) }); op.setAttribute('aria-label', `Strength of ${p.name}`);
-    op.oninput = () => { p.op = op.value / 100; out.textContent = op.value + '%'; p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
+    op.oninput = () => { halt(); p.op = op.value / 100; out.textContent = op.value + '%'; p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
     const up = make('button', { textContent: 'Forward', disabled: i === 0, onclick: () => shift(i, i - 1) }), down = make('button', { textContent: 'Back', disabled: i === layers.length - 1, onclick: () => shift(i, i + 1) }), fix = make('button', { textContent: 'Clean up', onclick: () => cleanUp(p) }), del = make('button', { textContent: 'Remove', onclick: () => remove(p) });
     const det = make('div', { className: 'det', hidden: !p.open }, make('label', { className: 'rng small' }, make('span', {}, 'Strength ', out), op), make('div', { className: 'bar' }, fix, up, down, del)); li.append(det);
     more.onclick = () => { p.open = !p.open; det.hidden = !p.open; more.setAttribute('aria-expanded', p.open); };
     grip.onkeydown = e => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
     grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
   });
-  $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add as many as you need; you can pick several at once.' })));
+  playBar(); $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add as many as you need; you can pick several at once.' })));
 }
 function shift(a, b) { if (b < 0 || b >= layers.length) return false; layers.splice(b, 0, ...layers.splice(a, 1)); draw(); touch(); return true; }
 async function cleanUp(p) {
-  if (busy || saving || opening) return; full(false); try { await p.el.decode(); await base.el.decode(); } catch {} const w = p.el.naturalWidth, h = p.el.naturalHeight; if (!w) return note(`${p.name} could not be opened to clean.`);
+  if (busy || saving || opening) return; halt(); full(false); try { await p.el.decode(); await base.el.decode(); } catch {} const w = p.el.naturalWidth, h = p.el.naturalHeight; if (!w) return note(`${p.name} could not be opened to clean.`);
   const kx = w / p.w, ky = h / p.h, blob = await window.layerClean({ name: p.name, img: p.el, under: { img: base.el, x: (base.x - p.x) * kx, y: (base.y - p.y) * ky, w: base.w * kx, h: base.h * ky } }); if (!blob || !layers.includes(p)) return;
   const was = p.blob, set = async b => { const o = p.url; p.blob = b; p.asset = null; p.url = URL.createObjectURL(b); p.el.src = p.url; try { await p.el.decode(); } catch {} URL.revokeObjectURL(o); draw(); touch(); await keepPic(p); };
   await set(blob); note(`Cleaned up ${p.name}.`, () => { note(''); if (layers.includes(p)) set(was); });
@@ -98,6 +99,7 @@ function remove(p) {
 }
 const forget = p => { URL.revokeObjectURL(p.url); store('pics', s => s.delete(p.id)); };
 function dragRow(e, li, p) {
+  halt();
   if (e.button > 0) return; e.preventDefault(); const g = e.currentTarget, ol = $('list'); try { g.setPointerCapture(e.pointerId); } catch {}
   let y0 = e.clientY, last = e.clientY, raf = 0; li.classList.add('drag');
   const place = () => { li.style.transform = `translateY(${last - y0}px)`; const r = li.getBoundingClientRect(), mid = r.top + r.height / 2, a = li.previousElementSibling, b = li.nextElementSibling;
@@ -121,6 +123,43 @@ stage.addEventListener('dblclick', e => { if (!e.target.closest('button')) cam.s
 $('zfit').onclick = fit; const full = on => { document.body.classList.toggle('full', on); document.body.style.overflow = on ? 'hidden' : ''; $('full').setAttribute('aria-pressed', on); $('full').textContent = on ? 'Close' : 'Full screen'; fit(); }; $('full').onclick = () => full(!document.body.classList.contains('full'));
 const ro = new ResizeObserver(fit); ro.observe(stage);
 
+/* ---------- playing: layers come off one after another, front first ----------
+   pos counts layers taken off: 1.4 means the first is gone and the second is 40% faded. Switches show what is on screen while it
+   plays, but a layer's own on/off setting only changes when a single run reaches its end. */
+let run = null, frame = 0, lastRun = null, awake = null, rest = 0;
+const mode = () => $('playMode').querySelector('[aria-pressed=true]').dataset.m, playSet = () => ({ secs: +$('playSecs').value, mode: mode() });
+const setMode = m => { for (const b of $('playMode').children) b.setAttribute('aria-pressed', b.dataset.m === m); };
+const usePlay = q => { $('playSecs').value = q && q.secs || 10; setMode(q && ['once', 'loop', 'back'].includes(q.mode) ? q.mode : 'once'); };
+const level = p => { const i = run ? run.cast.indexOf(p) : -1; if (i < 0) return p.on ? p.op : 0; return p.op * (run.fill == null ? Math.min(1, Math.max(0, 1 - (run.pos - i))) : run.fill); };
+function lights() { for (const p of layers) { const v = level(p), on = v > 0; p.el.style.opacity = v; if (p.box && p.box.checked !== on) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); } }
+function playBar() {
+  const go = run && run.going; $('play').textContent = $('play2').textContent = go ? 'Pause' : run ? 'Carry on' : 'Play'; $('play').disabled = $('play2').disabled = !layers.length; $('playStop').disabled = !run; $('playSecsOut').textContent = $('playSecs').value + ' s'; document.body.classList.toggle('playing', !!go);
+  if (!run) { const n = (layers.filter(l => l.on).length || layers.length), t = n * $('playSecs').value; $('playNote').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${t < 60 ? t + ' s' : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`}.`; return; }
+  const i = Math.min(run.cast.length - 1, Math.max(0, run.dir > 0 ? Math.floor(run.pos) : Math.ceil(run.pos) - 1)), t = run.fill != null ? 'Fading everything back in.' : `${run.dir > 0 ? 'Taking off' : 'Bringing back'} ${run.cast[i].name}, ${i + 1} of ${run.cast.length}.`; if ($('playNote').textContent !== t) $('playNote').textContent = t;
+}
+function tick(now) {
+  const s = run; if (!s || !s.going) return; const dt = Math.min(250, Math.max(0, now - (s.at || now))) / 1000, n = s.cast.length; s.at = now;
+  if (s.fill != null) { s.fill += dt / $('playSecs').value; if (s.fill >= 1) { s.fill = null; s.pos = 0; } } // loop: everything fades back in together, over the same time
+  else { s.pos += s.dir * dt / $('playSecs').value; const m = mode();
+    if (s.dir > 0 && s.pos >= n) { s.pos = n; if (m === 'once') return finish(); if (m === 'loop') s.fill = 0; else s.dir = -1; }
+    else if (s.dir < 0 && s.pos <= 0) { s.pos = 0; s.dir = 1; if (m === 'once') { halt(); return; } } }
+  lights(); playBar(); frame = requestAnimationFrame(tick);
+}
+function finish() { const c = run.cast; for (const p of c) p.on = false; lastRun = c; run = null; lights(); playBar(); $('playNote').textContent = 'Finished. Play runs it again.'; sleepOk(); remember(); }
+const sleepOk = () => { try { awake?.release(); } catch {} awake = null; calm(); };
+async function stayAwake() { try { const w = await navigator.wakeLock?.request('screen'); if (run && run.going) awake = w; else w?.release(); } catch {} }
+function play() {
+  if (busy || saving || opening || !layers.length) return;
+  if (!run) { let cast = layers.filter(l => l.on); if (!cast.length) { cast = lastRun ? layers.filter(l => lastRun.includes(l)) : []; if (!cast.length) cast = [...layers]; for (const p of cast) p.on = true; } run = { cast, pos: 0, dir: 1, fill: null }; for (const p of layers) p.el.style.transitionDuration = '0s'; }
+  run.going = true; run.at = 0; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); stayAwake(); playBar(); calm();
+}
+function pause() { if (!run || !run.going) return; run.going = false; cancelAnimationFrame(frame); sleepOk(); playBar(); }
+function halt() { if (!run) return; cancelAnimationFrame(frame); run = null; for (const p of layers) p.el.style.transitionDuration = '0s'; lights(); sleepOk(); playBar(); } // everything goes back to how it was before Play
+function calm() { clearTimeout(rest); document.body.classList.remove('quiet'); if (run && run.going) rest = setTimeout(() => document.body.classList.add('quiet'), 2500); } // full screen clears its buttons; a tap brings them back
+$('play').onclick = $('play2').onclick = () => run && run.going ? pause() : play(); $('playStop').onclick = halt;
+$('playMode').onclick = e => { const m = e.target.dataset.m; if (m) { setMode(m); playBar(); touch(); } }; $('playSecs').oninput = () => { playBar(); touch(); };
+stage.addEventListener('pointerdown', calm, true); stage.addEventListener('pointermove', calm, true); stage.addEventListener('focusin', calm); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run && run.going) stayAwake(); });
+
 /* ---------- controls ---------- */
 const words = () => { $('secsOut').textContent = (+$('secs').value).toFixed(1).replace('.0', '') + ' s'; $('secsRow').hidden = !$('fade').checked; }; words();
 $('fade').onchange = $('secs').oninput = () => { words(); remember(); };
@@ -133,8 +172,9 @@ $('reset').onclick = async () => { if (await safe()) { await empty(); note(''); 
 
 let downloads = null; try { self.claude?.use?.('downloads').then(d => { downloads = d; }).catch(() => {}); } catch {}
 $('save').onclick = async () => {
+  pause(); const seen = new Map([base, ...layers].map(p => [p, level(p)])); // what is on screen now, even part-way through a fade
   note('Making the picture…'); try { const k = Math.min(1, Math.sqrt(self.layerRoom.canvas / (base.w * base.h))), c = document.createElement('canvas'); c.width = Math.floor(base.w * k); c.height = Math.floor(base.h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.scale(k, k);
-    for (const p of [base, ...[...layers].reverse()]) if (p.on && p.op) { x.globalAlpha = p.op; await p.el.decode().catch(() => {}); x.drawImage(p.el, p.x, p.y, p.w, p.h); }
+    for (const p of [base, ...[...layers].reverse()]) if (seen.get(p) > 0) { x.globalAlpha = seen.get(p); await p.el.decode().catch(() => {}); x.drawImage(p.el, p.x, p.y, p.w, p.h); }
     const blob = await toBlob(c), name = (($('setName').value.trim() || base.name || 'picture').replace(/[^\w -]+/g, '') || 'picture') + '.png'; c.width = c.height = 0;
     if (downloads) try { note('Choose where to save it.'); await downloads.save({ filename: name, data: blob }); return note(`Saved ${name}.${k < 1 ? ' It was made a little smaller, because this phone can’t save a picture that large.' : ''}`); } catch (e) { if (e.code === 'declined') return note('Not saved.'); if (e.code === 'rate_limited') return note('A save is already open. Finish that one first.'); }
     const im = new Image(); im.src = URL.createObjectURL(blob); im.alt = 'The stacked picture'; im.style = 'flex:1;min-height:0;object-fit:contain'; const shut = make('button', { textContent: 'Close', onclick: () => { URL.revokeObjectURL(im.src); $('pic').remove(); } });
@@ -153,7 +193,7 @@ $('sample').onclick = async () => {
 
 /* ---------- pick up where they left off ---------- */
 (async () => { let m = await store('meta', s => s.get('doll'), 'readonly'); try { const q = JSON.parse(localStorage.getItem('layer-doll')); if (m && q && q.at > (m.at || 0)) m = q; } catch {} if (!m && !base && !busy && !location.hash) go('lift', true); if (!m || base || busy) return; busy = 1;
-  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; layers = (await Promise.all(m.layers.map(load))).filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = m.current || null; dirty = !!m.dirty; $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; words(); draw(); fit(); } busy = 0; bar(); })();
+  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; layers = (await Promise.all(m.layers.map(load))).filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = m.current || null; dirty = !!m.dirty; $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; usePlay(m.play); words(); draw(); fit(); } busy = 0; bar(); })();
 
 /* ---------- saved sets ----------
    A set is a base, its layers and their names, order, strength and on/off state. Signed in to Claude, sets live in this
@@ -191,7 +231,7 @@ async function saveSet(asNew) {
   if (!base || saving) return false; saving = true; bar(); let title = $('setName').value.trim(); const mine = !asNew && current, at = Date.now();
   if (cloudState === 'wait') { setNote('Connecting to your saved sets…'); await Promise.race([linking, wait(10000)]); }
   if (!title) { let n = all().length + 1; while (all().some(s => s.name === 'Set ' + n)) n++; title = 'Set ' + n; $('setName').value = title; } else if (asNew && all().some(s => s.name === title)) { title += ' copy'; $('setName').value = title; }
-  const parts = [base, ...layers], stack = [...layers], b = base, look = { name: title, at, fade: $('fade').checked, secs: +$('secs').value }; let ok = false;
+  const parts = [base, ...layers], stack = [...layers], b = base, look = { name: title, at, fade: $('fade').checked, secs: +$('secs').value, play: playSet() }; let ok = false;
   try {
     const thumb = await picture(480);
     if (cloud && !(mine && mine.where === 'local')) {
@@ -214,7 +254,7 @@ function ask(text, options) { return new Promise(res => { const d = $('ask'); le
 async function safe() { // never lose an unsaved stack without asking
   if (!base || !dirty) return true; const a = await ask(current ? 'Save the changes to this set first?' : 'Save this stack as a set first?', [['Save', 'save', true], ['Don’t save', 'skip'], ['Cancel', null]]); return a === 'save' ? saveSet(false) : a === 'skip';
 }
-async function empty() { clearTimeout(timer); timer = 0; for (const p of [base, ...layers]) if (p) URL.revokeObjectURL(p.url); base = null; layers = []; gone = null; current = null; dirty = false; doll.textContent = ''; $('setName').value = ''; setNote(''); await store('pics', s => s.clear()); try { localStorage.removeItem('layer-doll'); } catch {} await store('meta', s => s.clear()); draw(); bar(); drawShelf(); }
+async function empty() { halt(); lastRun = null; clearTimeout(timer); timer = 0; for (const p of [base, ...layers]) if (p) URL.revokeObjectURL(p.url); base = null; layers = []; gone = null; current = null; dirty = false; doll.textContent = ''; $('setName').value = ''; setNote(''); await store('pics', s => s.clear()); try { localStorage.removeItem('layer-doll'); } catch {} await store('meta', s => s.clear()); draw(); bar(); drawShelf(); }
 async function getPic(s, pic) {
   if (s.where === 'local') { const r = await store('setpics', q => q.get(pic), 'readonly'); if (!r) throw Error('missing'); return new Blob([r.buf], { type: r.type }); }
   const r = await fetch('/_blob/' + pic); if (!r.ok) throw Error('missing'); return r.blob();
@@ -225,7 +265,7 @@ async function openSet(s) {
   try {
     const parts = [s.base, ...s.layers], blobs = await Promise.all(parts.map(p => getPic(s, p.pic))); await empty();
     const build = (p, i) => element({ id: i ? 'l' + next++ : 'base', name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: i ? p.on : true, op: p.op, blob: blobs[i], asset: s.where === 'cloud' ? p.pic : null });
-    const made = parts.map(build); base = made[0]; layers = made.slice(1); current = { id: s.id, where: s.where }; dirty = false; $('setName').value = s.name; $('fade').checked = s.fade !== false; $('secs').value = s.secs || 3; words(); go('stack'); draw(); fit(); bar(); note(''); remember(); for (const p of made) await keepPic(p);
+    const made = parts.map(build); base = made[0]; layers = made.slice(1); current = { id: s.id, where: s.where }; dirty = false; $('setName').value = s.name; $('fade').checked = s.fade !== false; $('secs').value = s.secs || 3; usePlay(s.play); words(); go('stack'); draw(); fit(); bar(); note(''); remember(); for (const p of made) await keepPic(p);
   } catch { lead.textContent = ''; opening = false; drawShelf(); lead.textContent = `“${s.name}” could not be opened just now. Check your connection and try again.`; return; }
   opening = false; drawShelf();
 }
@@ -247,7 +287,7 @@ $('setsNew').onclick = async () => { if (await safe()) { await empty(); note('')
 
 /* ---------- tabs ---------- */
 const TABS = ['lift', 'stack', 'sets'];
-function go(t, quiet) { if (!TABS.includes(t)) t = 'stack'; full(false); for (const x of TABS) { $(x).hidden = x !== t; $('tab-' + x).setAttribute('aria-selected', x === t); $('tab-' + x).tabIndex = x === t ? 0 : -1; } if (!quiet && location.hash.slice(1) !== t) history.pushState(null, '', '#' + t); // setting the hash itself would scroll the header away
+function go(t, quiet) { if (!TABS.includes(t)) t = 'stack'; if (t !== 'stack') pause(); full(false); for (const x of TABS) { $(x).hidden = x !== t; $('tab-' + x).setAttribute('aria-selected', x === t); $('tab-' + x).tabIndex = x === t ? 0 : -1; } if (!quiet && location.hash.slice(1) !== t) history.pushState(null, '', '#' + t); // setting the hash itself would scroll the header away
   if (t === 'stack') fit(); if (t === 'sets') drawShelf(); scrollTo(0, 0); }
 for (const x of TABS) { $('tab-' + x).onclick = () => go(x); $('tab-' + x).onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = TABS[(TABS.indexOf(x) + d + 3) % 3]; go(n); $('tab-' + n).focus(); } }; }
 for (const ev of ['hashchange', 'popstate']) addEventListener(ev, () => { const t = location.hash.slice(1); if (TABS.includes(t) && $(t).hidden) go(t, true); }); go(location.hash.slice(1) || 'stack', true);

@@ -4,6 +4,7 @@ A picture layer tool that runs in the browser and installs to a phone's home scr
 
 - **Lift:** give it a plain picture and any number of near-identical ones with something added. It compares them and takes off each addition as a see-through layer, leaving behind cast shadows, smudges and stray specks.
 - **Stack:** set a base picture, add as many layers as you like, name them, reorder them, and switch or fade each one.
+- **Play:** take the layers off one after another, each over the time you set, once, on a loop, or back and forth.
 - **Clean up:** open any layer in Stack and tap Clean up to erase parts, bring them back, tap off a stray bit, or clean the whole layer automatically.
 - **Sets:** save a base with its layers, names, order and settings, and open it again later.
 
