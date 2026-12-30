@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Layer studio</title>
+<meta name="description" content="Lift the difference between two pictures as a see-through layer, stack layers on a base, and save them as sets.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Layer studio">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151314" media="(prefers-color-scheme: dark)">
+<style>
+@font-face{font-family:Archivo;font-style:normal;font-display:swap;font-weight:100 900;src:url(archivo.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151314);--ink:light-dark(#1b1718,#f4eff0);--soft:light-dark(#6a6163,#b3a8aa);--film:light-dark(#cf1f36,#ff5063);--on:light-dark(#fff,#1b0508);--tray:light-dark(#f1eeee,#211d1f);--line:light-dark(#d9d2d3,#3b3437);--c1:light-dark(#fff,#2b2729);--c2:light-dark(#dedada,#3a3538)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:1240px;margin:auto;padding:16px 16px 48px}
+p{margin:0 0 10px;max-width:66ch}
+.soft{color:var(--soft)}
+:focus-visible{outline:3px solid var(--film);outline-offset:2px}
+.sw{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.sw input{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:30px;margin:0;border-radius:15px;background:var(--line);position:relative;cursor:pointer}
+.sw input::after{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;border-radius:12px;background:#fff;transition:left .12s}
+.sw input:checked{background:var(--film)}
+.sw input:checked::after{left:25px}
+.rng span{display:flex;justify-content:space-between}
+button{font:500 16px/1.2 Archivo,system-ui,sans-serif;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;touch-action:manipulation}button:disabled{opacity:.4;cursor:default}button.main{background:var(--film);border-color:var(--film);color:var(--on);font-weight:650}button.link{border:0;background:none;padding:10px 0;text-decoration:underline;text-underline-offset:3px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-bottom:12px}h1{font-size:clamp(24px,5vw,34px);line-height:1.05;font-weight:650;margin:0;letter-spacing:-.015em}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(84px,1fr));border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:1 1 260px;max-width:420px}.tabs button{border:0;border-radius:0}.tabs button+button{border-left:1px solid var(--line)}.tabs [aria-selected=true]{background:var(--ink);color:var(--bg)}
+.small{font-size:14px;line-height:1.45}
+.field{width:100%;font:500 16px/1.3 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--tray);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+#lift .send{display:grid;gap:8px;padding:12px;border-radius:10px;background:var(--tray)}#lift .send .field{background:var(--bg)}
+#stack .setbar{display:grid;gap:8px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 14px;margin:14px 0;padding:0;list-style:none}
+.card .open{display:block;width:100%;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--tray);aspect-ratio:3/4}.card img{width:100%;height:100%;object-fit:contain;display:block}
+.card .field{margin-top:6px;padding:8px;background:none;border-color:transparent}.card .field:hover,.card .field:focus{border-color:var(--line);background:var(--tray)}
+.card .meta{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:9px}.card .meta button{padding:6px 10px}
+dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink);box-shadow:0 10px 50px rgba(0,0,0,.45)}dialog::backdrop{background:rgba(0,0,0,.5)}dialog .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}dialog .bar button{flex:1 1 auto}
+
+#lift h1{font-size:clamp(26px,5vw,36px);line-height:1.05;font-weight:650;margin:0 0 6px;letter-spacing:-.015em}
+#lift h2{font-size:17px;font-weight:650;margin:0 0 8px}
+#lift small,#lift .small{font-size:14px;line-height:1.45}
+#lift button,#lift .btn{font:500 16px/1.2 Archivo,system-ui,sans-serif;min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;touch-action:manipulation}
+#lift button:disabled{opacity:.45;cursor:default}
+#lift button.main{background:var(--film);border-color:var(--film);color:var(--on);font-weight:650}
+#lift button.link{border:0;background:none;padding:10px 0;text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
+#lift .slots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:18px 0 12px}
+#lift .slot{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:min(52vw,340px);padding:14px;border-radius:12px;background:var(--tray);overflow:hidden;cursor:pointer;border:2px dashed var(--line)}
+#lift .slot:hover,#lift .slot.over{border-color:var(--film)}
+#lift .slot b{font-weight:650;font-size:18px;line-height:1.2}
+#lift .slot span{position:relative;z-index:1}
+#lift .slot input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px;width:100%;height:100%;z-index:2}
+#lift .slot svg{position:absolute;inset:0;width:100%;height:64%}
+#lift .slot canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#lift .slot.full{border-style:solid}
+#lift .slot.full svg{display:none}
+#lift .slot.full .txt{background:var(--bg);color:var(--ink);padding:6px 10px;border-radius:6px;align-self:flex-start}
+#lift .slot.full .hint{display:none}
+#lift.ready .slots{grid-template-columns:repeat(2,minmax(0,170px)) auto;align-items:end}
+#lift.ready #swap{justify-self:start}
+#lift.ready .slot{min-height:96px;padding:6px}
+#lift.ready .slot b{font-size:14px}
+#lift.ready .slot .txt{padding:3px 7px}
+#lift .work{display:grid;gap:18px}
+@media(min-width:900px){#lift .work{grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+#lift .side{position:sticky;top:12px}
+}
+#lift .stage{position:relative;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px;height:min(68vh,68svh);min-height:340px}
+@media(min-width:900px){#lift .stage{height:min(82vh,900px)}
+}
+#lift .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#lift .zoom{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+#lift .zoom button{min-width:44px;padding:8px 10px}
+#lift .busy{position:absolute;left:0;right:0;top:0;padding:10px 14px;background:var(--bg);font-weight:500}
+#lift .bar{height:4px;background:var(--line);margin-top:6px}
+#lift .bar i{display:block;height:4px;background:var(--film);width:0}
+#lift .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#lift .seg button{border:0;border-radius:0;padding:8px 4px;font-size:15px}
+#lift .seg button+button{border-left:1px solid var(--line)}
+#lift .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#lift .side>section{padding:14px 0;border-top:1px solid var(--line)}
+#lift .side>section:first-child{border:0;padding-top:0}
+#lift .big{font-weight:650;font-size:19px}
+#lift label.rng{display:block;padding:4px 0}
+#lift input[type=range]{width:100%;height:36px;accent-color:var(--film);margin:0}
+#lift .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#lift .row>*{flex:1 1 auto}
+#lift .warn{border:2px solid var(--film);border-radius:8px;padding:10px 12px;margin-bottom:12px}
+#lift .pic{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;padding:16px;gap:12px}
+#lift .pic img{flex:1;min-height:0;object-fit:contain;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px;-webkit-touch-callout:default}
+@media(prefers-reduced-motion:reduce){}
+#stack h1{font-size:clamp(24px,5vw,34px);line-height:1.05;font-weight:650;margin:0 0 6px;letter-spacing:-.015em}
+#stack .small{font-size:14px;line-height:1.45}
+#stack button{font:500 16px/1.2 Archivo,system-ui,sans-serif;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;touch-action:manipulation}
+#stack button:disabled{opacity:.4;cursor:default}
+#stack .main,#stack .pick.main{background:var(--film);border-color:var(--film);color:var(--on);font-weight:650}
+#stack button.link{border:0;background:none;padding:10px 0;text-decoration:underline;text-underline-offset:3px}
+#stack .pick{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-weight:500;line-height:1.2;cursor:pointer;overflow:hidden;text-align:center}
+#stack .pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+#stack .pick:focus-within{outline:3px solid var(--film);outline-offset:2px}
+#stack .start{position:relative;margin:16px 0;min-height:min(70vw,360px);border:2px dashed var(--line);border-radius:12px;background:var(--tray);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:18px;text-align:center;overflow:hidden}
+#stack .start:hover,.over #stack .start{border-color:var(--film)}
+#stack .start b{font-size:20px;font-weight:650}
+#stack .start svg{width:150px;height:auto;margin-bottom:6px}
+#stack .start input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#stack .work{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#stack .stage{position:relative;height:54vh;height:54svh;min-height:280px;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#stack .hold{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin:0 0 -8px}
+#stack #doll{position:absolute;left:0;top:0;transform-origin:0 0}
+#stack #doll img{position:absolute;display:block;max-width:none;pointer-events:none;-webkit-touch-callout:none;transition:opacity 0s linear}
+#stack .tl{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+#stack .tl button{min-width:44px;padding:8px 10px}
+@media(min-width:860px){#stack .work{grid-template-columns:minmax(0,1fr) 380px;gap:22px;align-items:start}
+#stack .stage{height:calc(100vh - 32px)}
+#stack .hold{top:8px}
+}
+.full #stack .hold{position:fixed;inset:0;margin:0;padding:0;z-index:20}
+.full #stack .stage{height:100%;border-radius:0}
+#stack .chips{display:none}
+.full #stack .chips{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;padding:10px 12px max(12px,env(safe-area-inset-bottom,0px));touch-action:pan-x}
+#stack .chips button{flex:none;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stack .chips [aria-pressed=true]{background:var(--film);border-color:var(--film);color:var(--on)}
+.full #stack .tl{bottom:auto;top:12px}
+#stack .bar{display:flex;flex-wrap:wrap;gap:8px}
+#stack .bar>*{flex:1 1 auto}
+#stack .fade{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:12px 0}
+#stack input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
+#stack .rng{display:block}
+#stack ol{list-style:none;margin:0;padding:0}
+#stack li{border-bottom:1px solid var(--line);background:var(--bg)}
+#stack li.drag{position:relative;z-index:2;box-shadow:0 6px 22px rgba(0,0,0,.3)}
+#stack .row{display:grid;grid-template-columns:28px 52px minmax(0,1fr) 44px 52px;align-items:center;gap:8px;min-height:68px}
+#stack .base .row{grid-template-columns:28px 52px minmax(0,1fr) auto}
+#stack .grip{border:0;background:none;padding:0;min-width:28px;color:var(--soft);cursor:grab;touch-action:none;display:grid;place-items:center}
+#stack .thumb{width:52px;height:56px;border-radius:6px;object-fit:contain;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/12px 12px}
+#stack .name{width:100%;font:500 16px/1.3 Archivo,system-ui,sans-serif;color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:9px 6px;text-overflow:ellipsis}
+#stack .name:hover,#stack .name:focus{border-color:var(--line);background:var(--tray)}
+#stack .more{border:0;background:none;padding:0;min-width:44px;display:grid;place-items:center;color:var(--soft)}
+#stack .more[aria-expanded=true] svg{transform:rotate(180deg)}
+#stack .det{padding:0 0 12px 36px}
+#stack .det .bar{margin-top:4px}
+#stack .note{min-height:0;margin:10px 0 0}
+</style></head><body>
+<main>
+<header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Lift</button><button role="tab" id="tab-stack" aria-controls="stack">Stack</button><button role="tab" id="tab-sets" aria-controls="sets">Sets</button></div></header>
+<div id="lift" role="tabpanel" aria-labelledby="tab-lift" hidden><p class="soft" id="lift-lead">Give it two shots of the same scene. Whatever is in the first and not in the second comes off as its own see-through layer.</p>
+<div class="slots">
+  <div class="slot" id="lift-slotA"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="112" r="46" fill="var(--soft)" opacity=".35"/><path d="M50 84h100l-14-8c-4-30-14-42-36-42S68 46 64 76z" fill="var(--film)"/></svg>
+    <span class="txt"><b>With it</b><br class="hint"><span class="small soft hint">Tap to choose, or pick both at once</span></span><input type="file" id="lift-fileA" accept="image/*" multiple aria-label="Choose the picture with the extra thing in it"></div>
+  <div class="slot" id="lift-slotB"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="112" r="46" fill="var(--soft)" opacity=".35"/></svg>
+    <span class="txt"><b>Without it</b><br class="hint"><span class="small soft hint">The picture the layer will sit on</span></span><input type="file" id="lift-fileB" accept="image/*" aria-label="Choose the picture without it"></div>
+  <button id="lift-swap" hidden>Swap</button>
+</div>
+<p class="small soft" id="lift-intro">Your pictures stay on this device. <button class="link" id="lift-sample">Try it with a drawn sample</button></p>
+<div class="warn" id="lift-warn" role="alert" hidden></div>
+
+<div class="work" id="lift-work" hidden>
+  <div>
+    <div class="stage" id="lift-stage"><canvas id="lift-view" tabindex="0" aria-label="Preview"></canvas>
+      <div class="busy" id="lift-busy" role="status" hidden><span id="lift-busyText"></span><div class="bar"><i id="lift-busyBar"></i></div></div>
+      <div class="zoom"><button id="lift-zout" aria-label="Zoom out">−</button><button id="lift-zfit">Fit</button><button id="lift-zin" aria-label="Zoom in">+</button></div></div>
+  </div>
+  <div class="side">
+    <section class="send"><label class="small" for="lift-layerName">Layer name</label><input class="field" id="lift-layerName" autocomplete="off" maxlength="80" enterkeyhint="done">
+      <button class="main" id="lift-toStack">Add to stack</button><button id="lift-toNew">Start a new stack with it</button><p class="small soft" id="lift-sent" role="status" style="margin:0"></p></section>
+    <section>
+      <label class="sw big"><input type="checkbox" id="lift-on" checked><span>Layer <span id="lift-onText">on</span></span></label>
+      <div class="seg" id="lift-views" role="group" aria-label="View" style="margin-top:8px"><button data-v="stack" aria-pressed="true">Stacked</button><button data-v="layer" aria-pressed="false">Layer only</button><button data-v="mask" aria-pressed="false">Red mask</button></div>
+    </section>
+    <section>
+      <div class="row" style="margin-top:0"><button id="lift-savePng">Save layer (PNG)</button></div>
+      <div class="row"><button id="lift-savePsd">Both layers (PSD)</button><button id="lift-saveBase">Bottom picture (PNG)</button></div>
+      <p class="small soft" id="lift-saveNote" role="status" style="margin:10px 0 0">Full size, so it lines up when you stack it at the same position.</p>
+      <button class="link small" id="lift-showPic">Save not working? Show the layer as a picture</button>
+    </section>
+    <section><h2>Touch up</h2>
+      <div class="seg" id="lift-tools" role="group" aria-label="Tool"><button data-t="move" aria-pressed="true">Move</button><button data-t="piece" aria-pressed="false">Pieces</button><button data-t="add" aria-pressed="false">Add</button><button data-t="erase" aria-pressed="false">Erase</button></div>
+      <p class="small soft" id="lift-toolNote" style="margin:8px 0 0"></p>
+      <label class="rng" id="lift-brushRow" hidden><span>Brush size <output id="lift-brushOut"></output></span><input type="range" id="lift-brush" min="2" max="200" value="40"></label>
+      <div class="row"><button id="lift-undo" disabled>Undo</button><button id="lift-redo" disabled>Redo</button><button id="lift-clear" disabled>Clear</button></div>
+    </section>
+    <section><h2>Detection</h2>
+      <label class="rng"><span>Sensitivity <output id="lift-sensOut">Normal</output></span><input type="range" id="lift-sens" min="-3" max="3" step="1" value="0"></label>
+      <label class="rng"><span>Fill gaps up to <output id="lift-holesOut">6 px</output></span><input type="range" id="lift-holes" min="0" max="30" step="1" value="6"></label>
+      <label class="sw"><input type="checkbox" id="lift-shadows" checked>Keep the shadows it casts</label>
+      <label class="sw"><input type="checkbox" id="lift-move" checked>Ignore things that only slid a few pixels</label>
+    </section>
+    <section><h2>How close it is</h2><p class="small" id="lift-report" style="margin:0"></p></section>
+  </div>
+</div>
+<div class="pic" id="lift-pic" hidden><p style="margin:0">On a phone, press and hold the picture and choose <b>Save to Photos</b>. On a computer, right-click it and choose <b>Save image</b>.</p><img id="lift-picImg" alt="The lifted layer"><button id="lift-picClose">Close</button></div></div>
+<div id="stack" role="tabpanel" aria-labelledby="tab-stack"><p class="soft" id="lead">Set a base picture, then dress it. Add as many see-through layers as you like, and switch each one on or off, at once or as a slow fade.</p>
+<div id="first">
+  <div class="start"><svg viewBox="0 0 150 120" aria-hidden="true"><path d="M10 88l65-26 65 26-65 26z" fill="var(--soft)" opacity=".45"/><path d="M10 64l65-26 65 26-65 26z" fill="var(--film)" opacity=".55"/><path d="M10 40l65-26 65 26-65 26z" fill="var(--film)"/></svg>
+  <b>Choose your base picture</b><span class="small soft">Or pick the base and its layers together. The solid one becomes the base.</span><input type="file" id="fileFirst" accept="image/*" multiple aria-label="Choose the base picture, with or without its layers"></div>
+  <p class="small soft">Your pictures stay on this device. <button class="link" id="sample">Try it with a drawn sample</button></p>
+</div>
+<div class="work" id="work" hidden>
+  <div class="hold"><div class="stage" id="stage"><div id="doll"></div>
+    <div class="tl"><button id="zfit" hidden>Fit</button><button id="full" aria-pressed="false">Full screen</button></div><div class="chips" id="chips" role="group" aria-label="Layers"></div></div></div>
+  <div class="side">
+    <div class="setbar"><label class="small" for="setName">Set name</label><input class="field" id="setName" autocomplete="off" maxlength="80" enterkeyhint="done">
+      <div class="bar"><button class="main" id="saveSet">Save set</button><button id="saveNew" hidden>Save as new set</button><button id="reset">New set</button></div><p class="small soft" id="setNote" role="status" style="margin:0"></p></div>
+    <div class="bar"><label class="pick main">Add layers<input type="file" id="fileLayers" accept="image/*" multiple></label><button id="allOn">All on</button><button id="allOff">All off</button></div>
+    <div class="fade"><label class="sw"><input type="checkbox" id="fade" checked><span>Fade layers in and out</span></label>
+      <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" min="0.5" max="15" step="0.5" value="3"></label></div>
+    <ol id="list"></ol>
+    <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the base picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
+    <p class="note small soft" id="note" role="status"></p>
+    <div class="bar" style="margin-top:12px"><button id="save">Save as one picture (PNG)</button></div>
+    <p class="small soft" style="margin-top:10px">The top of the list is the front of the stack.</p>
+  </div>
+</div></div>
+<div id="sets" role="tabpanel" aria-labelledby="tab-sets" hidden><p class="soft" id="setsLead"></p><ul class="shelf" id="shelf"></ul><div style="display:flex;flex-wrap:wrap;gap:8px"><button id="setsNew">New set</button></div><p class="small soft" id="setsWhere" style="margin-top:14px"></p></div>
+</main>
+<dialog id="ask"><p id="askText" style="margin:0"></p><div class="bar" id="askBar"></div></dialog>
+<script src="home.js"></script>
+<script src="core.js"></script>
+<script src="stack.js"></script>
+<script src="lift.js"></script>
+</body></html>

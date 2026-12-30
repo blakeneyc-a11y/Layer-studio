@@ -1,0 +1,253 @@
+'use strict';
+{
+const $ = id => document.getElementById(id), doll = $('doll'), stage = $('stage');
+let base = null, layers = [], current = null, dirty = false, cam = { s: 1, x: 0, y: 0, fit: 1 }, next = 1, gone = null, busy = 0;   // layers[0] is the front
+const note = (t, undo) => { const n = $('note'); n.textContent = t || ''; if (undo) { const b = document.createElement('button'); b.className = 'link small'; b.style.marginLeft = '8px'; b.textContent = 'Undo'; b.onclick = undo; n.append(b); } };
+
+/* ---------- keeping things in this browser ---------- */
+const db = new Promise(res => { try { const r = indexedDB.open('layer-stacker', 2); r.onupgradeneeded = () => { for (const n of ['pics', 'meta', 'sets', 'setpics']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }; r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => res(null); } catch { res(null); } });
+async function store(name, fn, mode = 'readwrite') { const d = await db; if (!d) return; return new Promise(res => { try { const t = d.transaction(name, mode), q = fn(t.objectStore(name)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => { if (mode === 'readwrite') note('This browser is out of room, so the newest pictures may be missing next time.'); res(); }; } catch { res(); } }); }
+const plain = p => ({ id: p.id, name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, asset: p.asset || null }); let timer = 0;
+const touch = () => { dirty = true; bar(); remember(); };
+const remember = () => { clearTimeout(timer); timer = setTimeout(() => { if (base) store('meta', s => s.put({ base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value }, 'doll')); }, 250); };
+const keepPic = async p => { const buf = await p.blob.arrayBuffer(); await store('pics', s => s.put({ buf, type: p.blob.type }, p.id)); };
+
+/* ---------- reading a picture ---------- */
+async function open(file) { const url = URL.createObjectURL(file), im = new Image(); im.src = url; try { await im.decode(); } catch { URL.revokeObjectURL(url); throw Error(`${file.name || 'That file'} could not be opened as a picture.`); } return { im, url }; }
+const toBlob = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(Error('This device ran out of room for that picture.')), 'image/png'));
+function bounds(im, w, h) { // where the layer really has something in it, ignoring faint haze; null when it is solid
+  const k = Math.min(1, 700 / Math.max(w, h)), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1, clear = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = d[(j * W + i) * 4 + 3]; if (a < 250) clear++; if (a > 20) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; } }
+  if (clear < W * H * .002) return null; if (x1 < 0) return { empty: true };
+  const m = 24 * k + 2; x0 = Math.max(0, Math.floor((x0 - m) / k)); y0 = Math.max(0, Math.floor((y0 - m) / k)); return { x: x0, y: y0, w: Math.min(w, Math.ceil((x1 + m) / k)) - x0, h: Math.min(h, Math.ceil((y1 + m) / k)) - y0 };
+}
+const tidy = f => (typeof f === 'string' ? f : f.name || 'Picture').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s*\blayer\b\s*$/i, '').trim() || 'Layer';
+function element(p) { p.url = p.url || URL.createObjectURL(p.blob); p.el = new Image(); p.el.alt = ''; p.el.draggable = false; p.el.src = p.url; return p; }
+
+async function setBase(file, im) {
+  const w = im.naturalWidth, h = im.naturalHeight, old = base; base = element({ id: 'base', name: old ? old.name : 'Base', blob: file, x: 0, y: 0, w, h, on: true, op: 1 });
+  if (old) { URL.revokeObjectURL(old.url); const kx = w / old.w, ky = h / old.h; if (kx !== 1 || ky !== 1) for (const l of layers) { l.x *= kx; l.w *= kx; l.y *= ky; l.h *= ky; } }
+  await keepPic(base);
+}
+async function makeLayer(file, im, b) {
+  const w = im.naturalWidth, h = im.naturalHeight; b = b || { x: 0, y: 0, w, h };
+  const same = Math.abs((w / h) / (base.w / base.h) - 1) < .01, k = same ? base.w / w : Math.min(1, base.w / w, base.h / h), ky = same ? base.h / h : k;
+  const ox = same ? 0 : (base.w - w * k) / 2, oy = same ? 0 : (base.h - h * ky) / 2; let blob = file;
+  if (b.w * b.h < w * h * .9) { const c = document.createElement('canvas'); c.width = b.w; c.height = b.h; c.getContext('2d').drawImage(im, -b.x, -b.y); blob = await toBlob(c); c.width = c.height = 0; } // keep only the part that matters, so many layers stay light
+  const p = element({ id: 'l' + next++, name: tidy(file), blob, x: ox + b.x * k, y: oy + b.y * ky, w: b.w * k, h: b.h * ky, on: true, op: 1 }); p.odd = !same; await keepPic(p); return p;
+}
+async function take(files, want) {
+  files = [...files].filter(f => !f.type || f.type.startsWith('image/')); if (!files.length || busy) return; busy = 1; const got = [], bad = [];
+  try {
+    for (const [i, f] of files.entries()) { note(files.length > 1 ? `Reading picture ${i + 1} of ${files.length}…` : 'Reading the picture…'); try { const o = await open(f); got.push({ f, ...o, b: bounds(o.im, o.im.naturalWidth, o.im.naturalHeight) }); } catch (e) { bad.push(e.message); } }
+    let first = null; if (want === 'base') first = got[0]; else if (!base) first = got.find(g => !g.b) || got[0];
+    if (first) await setBase(first.f, first.im);
+    const fresh = [], solid = []; for (const g of got) if (g !== first) { if (g.b && g.b.empty) { bad.push(`${g.f.name} has nothing in it.`); continue; } if (!g.b) solid.push(g.f.name); fresh.push(await makeLayer(g.f, g.im, g.b)); }
+    for (const g of got) URL.revokeObjectURL(g.url); layers = [...fresh, ...layers];
+    if (base) { draw(); if (first) fit(); touch(); }
+    const odd = fresh.filter(l => l.odd).length;
+    note([fresh.length ? `Added ${fresh.length} ${fresh.length === 1 ? 'layer' : 'layers'}.` : '', solid.length ? `${solid.join(', ')} has no see-through parts, so it covers everything beneath it.` : '', odd ? `${odd} ${odd === 1 ? 'is a different shape from the base and was' : 'are a different shape from the base and were'} centred.` : '', ...bad].filter(Boolean).join(' '));
+  } catch (e) { note(e.message || 'That did not work.'); }
+  busy = 0;
+}
+
+/* ---------- the stack ---------- */
+function draw() {
+  $('first').hidden = $('lead').hidden = !!base; $('work').hidden = !base; if (!base) return;
+  const want = [base, ...[...layers].reverse()]; // back to front
+  want.forEach((p, i) => { const s = p.el.style; s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px'; s.zIndex = i; if (p.el.parentNode !== doll) { s.transitionDuration = '0s'; s.opacity = p.on ? p.op : 0; doll.append(p.el); } });
+  for (const e of [...doll.children]) if (!want.some(p => p.el === e)) e.remove();
+  doll.style.width = base.w + 'px'; doll.style.height = base.h + 'px'; $('baseThumb').src = base.url; if (document.activeElement !== $('baseName')) $('baseName').value = base.name; list();
+}
+function show(p, on) { p.on = on; p.el.style.transitionDuration = ($('fade').checked ? +$('secs').value : 0) + 's'; p.el.style.opacity = on ? p.op : 0; if (p.box) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); remember(); }
+const ICON = { grip: '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M2 4h12v2H2zM2 9h12v2H2zM2 14h12v2H2z"/></svg>', more: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg>' };
+const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+function list() {
+  const ol = $('list'); ol.textContent = ''; $('chips').textContent = '';
+  for (const p of layers) { p.chip = make('button', { textContent: p.name, onclick: () => show(p, !p.on) }); p.chip.setAttribute('aria-pressed', p.on); $('chips').append(p.chip); }
+  layers.forEach((p, i) => {
+    const li = make('li', {}), grip = make('button', { className: 'grip', innerHTML: ICON.grip }), name = make('input', { className: 'name', value: p.name, autocomplete: 'off', maxLength: 80, enterKeyHint: 'done' }), more = make('button', { className: 'more', innerHTML: ICON.more }), box = make('input', { type: 'checkbox', checked: p.on });
+    const label = () => { grip.setAttribute('aria-label', `Move ${p.name}. Drag, or use the up and down arrow keys`); name.setAttribute('aria-label', 'Layer name'); more.setAttribute('aria-label', `More for ${p.name}`); box.setAttribute('aria-label', `Show ${p.name}`); }; label(); more.setAttribute('aria-expanded', !!p.open);
+    p.box = box; box.setAttribute('role', 'switch'); box.onchange = () => show(p, box.checked);
+    name.oninput = () => { p.name = name.value.trim() || 'Layer'; p.chip.textContent = p.name; label(); touch(); }; name.onblur = () => { name.value = p.name; }; name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
+    li.append(make('div', { className: 'row' }, grip, make('img', { className: 'thumb', src: p.url, alt: '' }), name, more, make('label', { className: 'sw' }, box)));
+    const out = make('output', { textContent: Math.round(p.op * 100) + '%' }), op = make('input', { type: 'range', min: 0, max: 100, value: Math.round(p.op * 100) }); op.setAttribute('aria-label', `Strength of ${p.name}`);
+    op.oninput = () => { p.op = op.value / 100; out.textContent = op.value + '%'; p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
+    const up = make('button', { textContent: 'Forward', disabled: i === 0, onclick: () => shift(i, i - 1) }), down = make('button', { textContent: 'Back', disabled: i === layers.length - 1, onclick: () => shift(i, i + 1) }), del = make('button', { textContent: 'Remove', onclick: () => remove(p) });
+    const det = make('div', { className: 'det', hidden: !p.open }, make('label', { className: 'rng small' }, make('span', {}, 'Strength ', out), op), make('div', { className: 'bar' }, up, down, del)); li.append(det);
+    more.onclick = () => { p.open = !p.open; det.hidden = !p.open; more.setAttribute('aria-expanded', p.open); };
+    grip.onkeydown = e => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
+    grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
+  });
+  $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add as many as you need; you can pick several at once.' })));
+}
+function shift(a, b) { if (b < 0 || b >= layers.length) return false; layers.splice(b, 0, ...layers.splice(a, 1)); draw(); touch(); return true; }
+function remove(p) {
+  const i = layers.indexOf(p); layers.splice(i, 1); if (gone) forget(gone.p); gone = { p, i }; draw(); touch();
+  note(`Removed ${p.name}.`, () => { if (!gone) return; layers.splice(Math.min(gone.i, layers.length), 0, gone.p); gone = null; note(''); draw(); touch(); });
+}
+const forget = p => { URL.revokeObjectURL(p.url); store('pics', s => s.delete(p.id)); };
+function dragRow(e, li, p) {
+  if (e.button > 0) return; e.preventDefault(); const g = e.currentTarget, ol = $('list'); try { g.setPointerCapture(e.pointerId); } catch {}
+  let y0 = e.clientY, last = e.clientY, raf = 0; li.classList.add('drag');
+  const place = () => { li.style.transform = `translateY(${last - y0}px)`; const r = li.getBoundingClientRect(), mid = r.top + r.height / 2, a = li.previousElementSibling, b = li.nextElementSibling;
+    if (a) { const q = a.getBoundingClientRect(); if (mid < q.top + q.height / 2) { const t = li.offsetTop; a.before(li); y0 += li.offsetTop - t; } } if (b && li.nextElementSibling === b) { const q = b.getBoundingClientRect(); if (mid > q.top + q.height / 2) { const t = li.offsetTop; b.after(li); y0 += li.offsetTop - t; } }
+    li.style.transform = `translateY(${last - y0}px)`; };
+  const creep = () => { const top = innerWidth < 860 ? $('stage').getBoundingClientRect().bottom + 30 : 50, d = last < top ? -7 : last > innerHeight - 50 ? 7 : 0; if (d) { const s = scrollY; scrollBy(0, d); y0 -= scrollY - s; place(); } raf = requestAnimationFrame(creep); }; raf = requestAnimationFrame(creep);
+  const move = v => { last = v.clientY; place(); }, end = () => { cancelAnimationFrame(raf); for (const [t, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end], ['lostpointercapture', end]]) g.removeEventListener(t, f); const order = [...ol.children].indexOf(li), from = layers.indexOf(p); if (order >= 0 && order !== from) { layers.splice(order, 0, ...layers.splice(from, 1)); draw(); touch(); } else draw(); };
+  for (const [t, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end], ['lostpointercapture', end]]) g.addEventListener(t, f);
+}
+
+/* ---------- looking closer ---------- */
+const lay = () => { const r = stage.getBoundingClientRect(), w = base.w * cam.s, h = base.h * cam.s; cam.x = w <= r.width ? (r.width - w) / 2 : Math.min(0, Math.max(r.width - w, cam.x)); cam.y = h <= r.height ? (r.height - h) / 2 : Math.min(0, Math.max(r.height - h, cam.y)); doll.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.s})`; const z = cam.s > cam.fit * 1.01; $('zfit').hidden = !z; stage.style.touchAction = z || document.body.classList.contains('full') ? 'none' : 'pan-y'; };
+function fit() { if (!base || $('stack').hidden) return; const r = stage.getBoundingClientRect(); if (!r.width) return; cam.fit = cam.s = Math.min(r.width / base.w, r.height / base.h); lay(); }
+function zoom(f, x, y) { const s = clamp(cam.s * f, cam.fit, Math.max(6, cam.fit * 4)); cam.x = x - (x - cam.x) * s / cam.s; cam.y = y - (y - cam.y) * s / cam.s; cam.s = s; lay(); }
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ptr = new Map(), at = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let pinch = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button,.chips') || e.button > 0) return; ptr.set(e.pointerId, at(e)); try { stage.setPointerCapture(e.pointerId); } catch {} pinch = null; });
+stage.addEventListener('pointermove', e => { const q = ptr.get(e.pointerId); if (!q) return; const p = at(e); ptr.set(e.pointerId, p); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { cam.x += m[0] - pinch.m[0]; cam.y += m[1] - pinch.m[1]; zoom(d / Math.max(1, pinch.d), ...m); } pinch = { d, m }; } else if (cam.s > cam.fit * 1.01) { cam.x += p[0] - q[0]; cam.y += p[1] - q[1]; lay(); } });
+for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => { ptr.delete(e.pointerId); pinch = null; });
+stage.addEventListener('wheel', e => { if (!base || !(e.ctrlKey || e.metaKey || cam.s > cam.fit * 1.01)) return; e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -60, 60) / 200), ...at(e)); }, { passive: false });
+stage.addEventListener('dblclick', e => { if (!e.target.closest('button')) cam.s > cam.fit * 1.01 ? fit() : zoom(2.5, ...at(e)); });
+$('zfit').onclick = fit; const full = on => { document.body.classList.toggle('full', on); document.body.style.overflow = on ? 'hidden' : ''; $('full').setAttribute('aria-pressed', on); $('full').textContent = on ? 'Close' : 'Full screen'; fit(); }; $('full').onclick = () => full(!document.body.classList.contains('full'));
+const ro = new ResizeObserver(fit); ro.observe(stage);
+
+/* ---------- controls ---------- */
+const words = () => { $('secsOut').textContent = (+$('secs').value).toFixed(1).replace('.0', '') + ' s'; $('secsRow').hidden = !$('fade').checked; }; words();
+$('fade').onchange = $('secs').oninput = () => { words(); remember(); };
+$('allOn').onclick = () => layers.forEach(l => show(l, true)); $('allOff').onclick = () => layers.forEach(l => show(l, false));
+$('baseName').oninput = () => { base.name = $('baseName').value.trim() || 'Base'; touch(); };
+for (const [id, want] of [['fileFirst'], ['fileLayers'], ['fileBase', 'base']]) $(id).onchange = e => { const f = [...e.target.files]; e.target.value = ''; take(f, want); };
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); }); document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); }); document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (!$('stack').hidden) take(e.dataTransfer.files); });
+document.addEventListener('keydown', e => { if ($('stack').hidden) return; if (e.key === 'Escape') { full(false); $('pic')?.remove(); } if (/^[1-9]$/.test(e.key) && !e.target.matches('.name,.field') && layers[e.key - 1]) show(layers[e.key - 1], !layers[e.key - 1].on); });
+$('reset').onclick = async () => { if (await safe()) { await empty(); note(''); } };
+
+let downloads = null; try { self.claude?.use?.('downloads').then(d => { downloads = d; }).catch(() => {}); } catch {}
+$('save').onclick = async () => {
+  note('Making the picture…'); try { const c = document.createElement('canvas'); c.width = base.w; c.height = base.h; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    for (const p of [base, ...[...layers].reverse()]) if (p.on && p.op) { x.globalAlpha = p.op; await p.el.decode().catch(() => {}); x.drawImage(p.el, p.x, p.y, p.w, p.h); }
+    const blob = await toBlob(c), name = (($('setName').value.trim() || base.name || 'picture').replace(/[^\w -]+/g, '') || 'picture') + '.png'; c.width = c.height = 0;
+    if (downloads) try { note('Choose where to save it.'); await downloads.save({ filename: name, data: blob }); return note(`Saved ${name}.`); } catch (e) { if (e.code === 'declined') return note('Not saved.'); if (e.code === 'rate_limited') return note('A save is already open. Finish that one first.'); }
+    const im = new Image(); im.src = URL.createObjectURL(blob); im.alt = 'The stacked picture'; im.style = 'flex:1;min-height:0;object-fit:contain'; const shut = make('button', { textContent: 'Close', onclick: () => { URL.revokeObjectURL(im.src); $('pic').remove(); } });
+    document.body.append(make('div', { id: 'pic', style: 'position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px' }, make('p', { style: 'margin:0', textContent: 'On a phone, press and hold the picture and choose Save to Photos. On a computer, right-click it and choose Save image.' }), im, shut)); shut.focus(); note('');
+  } catch (e) { note(e.message || 'The picture could not be made.'); }
+};
+$('sample').onclick = async () => {
+  const pic = (name, fn) => { const c = document.createElement('canvas'); c.width = 900; c.height = 1200; fn(c.getContext('2d')); return new Promise(r => c.toBlob(b => r(new File([b], name + '.png', { type: 'image/png' })))); }, rr = (x, ...a) => { x.beginPath(); x.roundRect(...a); x.fill(); };
+  take(await Promise.all([
+    pic('Glasses', x => { x.fillStyle = '#1d2230'; rr(x, 350, 440, 92, 70, 26); rr(x, 468, 440, 92, 70, 26); x.fillRect(436, 456, 38, 12); x.fillStyle = 'rgba(255,255,255,.35)'; rr(x, 364, 450, 26, 14, 7); rr(x, 482, 450, 26, 14, 7); }),
+    pic('Party hat', x => { x.fillStyle = '#24344f'; x.beginPath(); x.moveTo(352, 372); x.lineTo(455, 100); x.lineTo(556, 372); x.fill(); x.fillStyle = '#f0b63c'; for (const [a, b, r] of [[440, 220, 16], [478, 290, 20], [412, 325, 15]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } x.fillStyle = '#fff4e0'; x.beginPath(); x.arc(455, 100, 34, 0, 7); x.fill(); }),
+    pic('Scarf', x => { x.fillStyle = '#c8324a'; rr(x, 330, 600, 244, 58, 28); rr(x, 500, 630, 60, 170, 12); x.fillStyle = '#f7d9c4'; for (const y of [690, 730, 770]) x.fillRect(500, y, 60, 12); }),
+    pic('Cactus', x => { const g = x.createLinearGradient(0, 0, 0, 1200); g.addColorStop(0, '#f6d3bd'); g.addColorStop(1, '#e09a80'); x.fillStyle = g; x.fillRect(0, 0, 900, 1200); x.fillStyle = '#7a3f38'; x.fillRect(0, 1000, 900, 200); x.fillStyle = '#2f6b4f'; rr(x, 350, 340, 206, 540, 103); rr(x, 226, 560, 92, 200, 46); rr(x, 260, 690, 130, 72, 36); rr(x, 590, 500, 92, 210, 46); rr(x, 510, 640, 140, 72, 36); x.strokeStyle = '#8fc4a2'; x.lineWidth = 4; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(383 + i * 35, 400); x.lineTo(383 + i * 35, 850); x.stroke(); } x.fillStyle = '#132a20'; for (const a of [400, 512]) { x.beginPath(); x.arc(a, 474, 13, 0, 7); x.fill(); } x.lineWidth = 7; x.strokeStyle = '#132a20'; x.beginPath(); x.arc(456, 530, 30, .3, 2.84); x.stroke(); x.fillStyle = '#b8472f'; x.beginPath(); x.moveTo(305, 850); x.lineTo(600, 850); x.lineTo(560, 1050); x.lineTo(345, 1050); x.fill(); x.fillStyle = '#cf5b40'; x.fillRect(290, 825, 325, 54); }),
+  ]));
+};
+
+/* ---------- pick up where they left off ---------- */
+(async () => { const m = await store('meta', s => s.get('doll'), 'readonly'); if (!m || base || busy) return; busy = 1;
+  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; layers = (await Promise.all(m.layers.map(load))).filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = m.current || null; dirty = !!m.dirty; $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; words(); draw(); fit(); } busy = 0; bar(); })();
+
+/* ---------- saved sets ----------
+   A set is a base, its layers and their names, order, strength and on/off state. Signed in to Claude, sets live in this
+   page's own private storage (each person sees only theirs), so they open on any device. Otherwise they stay in this browser. */
+const HOME = !!self.layerStudioHome; let cloud = null, cloudState = 'wait', shelf = { cloud: [], local: [] }, saving = false, shots = new Map();
+const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), all = () => [...shelf.cloud, ...shelf.local].sort((a, b) => b.at - a.at);
+const wait = ms => new Promise(r => setTimeout(r, ms)), setNote = t => { $('setNote').textContent = t || ''; };
+const linking = (async () => { try { const c = self.claude; if (!c || !c.use) return null; const [db, files, user] = await Promise.all(['db', 'assets', 'user'].map(n => c.use(n))); if (!db || !files || !user) return null; const me = await user.id(); return me ? { files, col: db.collection('data/users/' + me) } : null; } catch { return null; } })();
+linking.then(c => { cloud = c; if (!c) { cloudState = 'none'; return drawShelf(); }
+  c.col.onSnapshot(s => { shelf.cloud = s.docs.filter(d => d.exists && d.data().base).map(d => ({ ...d.data(), id: d.id, where: 'cloud' })); if (!s.metadata.fromCache) cloudState = 'ready'; drawShelf(); }, () => { cloudState = 'lost'; drawShelf(); }); });
+setTimeout(() => { if (cloudState === 'wait') { cloudState = 'slow'; drawShelf(); } }, 10000);
+const readLocal = async () => { shelf.local = (await store('sets', s => s.getAll(), 'readonly') || []).map(x => ({ ...x, where: 'local' })); drawShelf(); }; readLocal();
+
+function bar() {
+  const known = current && all().find(s => s.id === current.id); $('saveNew').hidden = !current; $('saveSet').disabled = saving || !base; $('saveNew').disabled = $('reset').disabled = saving;
+  $('saveSet').textContent = saving ? 'Saving…' : current && !dirty ? 'Saved' : current ? 'Save changes' : 'Save set'; if (!$('setName').placeholder) $('setName').placeholder = 'Untitled set'; return known;
+}
+$('setName').oninput = () => touch(); $('setName').onkeydown = e => { if (e.key === 'Enter') $('setName').blur(); };
+const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+async function fitForStore(p) { // storage takes four picture types up to 32 MB
+  if (TYPES.includes(p.blob.type) && p.blob.size < 31e6) return p.blob; await p.el.decode().catch(() => {}); const c = document.createElement('canvas'); c.width = p.el.naturalWidth; c.height = p.el.naturalHeight; c.getContext('2d').drawImage(p.el, 0, 0);
+  let b = p.id === 'base' ? null : await toBlob(c); if (!b || b.size > 31e6) b = await new Promise(r => c.toBlob(r, p.id === 'base' ? 'image/jpeg' : 'image/webp', .95)); c.width = c.height = 0; if (!b) throw Error(`${p.name} is too large to save.`); return b;
+}
+async function upload(blob) { for (let go = 0; ; go++) try { return (await cloud.files.upload(blob)).id; } catch (e) { if (e.code === 'store_unavailable' && !go) { await wait(900); continue; } throw e; } }
+async function picture(max) { // small preview of the stack as it looks now
+  const k = max / Math.max(base.w, base.h), c = document.createElement('canvas'); c.width = Math.round(base.w * k); c.height = Math.round(base.h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  for (const p of [base, ...[...layers].reverse()]) if (p.on && p.op) { await p.el.decode().catch(() => {}); x.globalAlpha = p.op; x.drawImage(p.el, p.x * k, p.y * k, p.w * k, p.h * k); } return new Promise(r => c.toBlob(r, 'image/jpeg', .82));
+}
+const idsOf = s => [s.thumb, s.base && s.base.pic, ...(s.layers || []).map(l => l.pic)].filter(Boolean);
+async function sweep(ids, but) { // remove stored pictures no other set uses
+  if (!cloud || cloudState !== 'ready') return; const used = new Set(all().filter(s => s.where === 'cloud' && s.id !== but).flatMap(idsOf)); for (const id of new Set(ids)) if (!used.has(id)) { try { await cloud.files.delete(id); } catch {} for (const p of [base, ...layers]) if (p && p.asset === id) p.asset = null; }
+}
+const row = (p, pic) => ({ name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, pic });
+async function saveSet(asNew) {
+  if (!base || saving) return false; saving = true; bar(); let title = $('setName').value.trim(); const mine = !asNew && current, at = Date.now();
+  if (cloudState === 'wait') { setNote('Connecting to your saved sets…'); await Promise.race([linking, wait(10000)]); }
+  if (!title) { let n = all().length + 1; while (all().some(s => s.name === 'Set ' + n)) n++; title = 'Set ' + n; $('setName').value = title; } else if (asNew && all().some(s => s.name === title)) { title += ' copy'; $('setName').value = title; }
+  const parts = [base, ...layers], stack = [...layers], b = base, look = { name: title, at, fade: $('fade').checked, secs: +$('secs').value }; let ok = false;
+  try {
+    const thumb = await picture(480);
+    if (cloud && !(mine && mine.where === 'local')) {
+      const id = mine ? mine.id : newId(), old = mine && shelf.cloud.find(s => s.id === id), left = parts.filter(p => !p.asset); let i = 0;
+      for (const p of left) { setNote(`Saving picture ${++i} of ${left.length}…`); p.asset = await upload(await fitForStore(p)); }
+      const doc = { ...look, thumb: await upload(thumb), base: row(b, b.asset), layers: stack.map(p => row(p, p.asset)) }; await cloud.col.doc(id).set(doc); current = { id, where: 'cloud' };
+      if (old) await sweep(idsOf(old).filter(x => !idsOf(doc).includes(x)), id); setNote(`Saved “${title}” with ${stack.length} ${stack.length === 1 ? 'layer' : 'layers'}.`);
+    } else {
+      const id = mine ? mine.id : newId(), bufs = []; for (const p of parts) bufs.push({ buf: await p.blob.arrayBuffer(), type: p.blob.type }); let bad = false; const d = await db; if (!d) throw Error('This browser will not keep files, so the set could not be saved.');
+      await new Promise((res, rej) => { const t = d.transaction(['sets', 'setpics'], 'readwrite'); t.onabort = t.onerror = () => { if (!bad) { bad = true; rej(Error('There is no room left for this set here, so it was not saved.')); } }; t.oncomplete = res; const s = t.objectStore('setpics'); s.delete(IDBKeyRange.bound(id + '/', id + '/\uffff')); bufs.forEach((x, i) => s.put(x, `${id}/${i}`)); t.objectStore('sets').put({ ...look, id, shot: thumb && null, base: row(b, `${id}/0`), layers: stack.map((p, i) => row(p, `${id}/${i + 1}`)) }, id); });
+      const tb = { buf: await thumb.arrayBuffer(), type: thumb.type }; await store('setpics', s => s.put(tb, `${id}/t`)); shots.delete(id); current = { id, where: 'local' }; await readLocal(); setNote(HOME ? `Saved “${title}” with ${stack.length} ${stack.length === 1 ? 'layer' : 'layers'}.` : `Saved “${title}” in this browser only.`);
+    }
+    dirty = false; ok = true; remember();
+  } catch (e) { const full = e.code === 'quota_or_state' || e.code === 'quota_exceeded'; setNote(full ? 'Your set storage is full. Delete a set you no longer need, then save again.' : e.code ? 'The set could not be saved just now. Your stack is still here, so try again in a moment.' : e.message || 'The set could not be saved.'); }
+  saving = false; bar(); drawShelf(); return ok;
+}
+$('saveSet').onclick = () => saveSet(false); $('saveNew').onclick = () => saveSet(true);
+
+function ask(text, options) { return new Promise(res => { const d = $('ask'); let out = null; $('askText').textContent = text; $('askBar').replaceChildren(...options.map(([label, value, main]) => make('button', { textContent: label, className: main ? 'main' : '', onclick: () => { out = value; d.close(); } }))); d.onclose = () => res(out); d.showModal(); }); }
+async function safe() { // never lose an unsaved stack without asking
+  if (!base || !dirty) return true; const a = await ask(current ? 'Save the changes to this set first?' : 'Save this stack as a set first?', [['Save', 'save', true], ['Don’t save', 'skip'], ['Cancel', null]]); return a === 'save' ? saveSet(false) : a === 'skip';
+}
+async function empty() { clearTimeout(timer); for (const p of [base, ...layers]) if (p) URL.revokeObjectURL(p.url); base = null; layers = []; gone = null; current = null; dirty = false; doll.textContent = ''; $('setName').value = ''; setNote(''); await store('pics', s => s.clear()); await store('meta', s => s.clear()); draw(); bar(); drawShelf(); }
+async function getPic(s, pic) {
+  if (s.where === 'local') { const r = await store('setpics', q => q.get(pic), 'readonly'); if (!r) throw Error('missing'); return new Blob([r.buf], { type: r.type }); }
+  const r = await fetch('/_blob/' + pic); if (!r.ok) throw Error('missing'); return r.blob();
+}
+let opening = false;
+async function openSet(s) {
+  if (opening || saving) return; if (!(await safe())) return; opening = true; const lead = $('setsLead'); lead.textContent = `Opening “${s.name}”…`;
+  try {
+    const parts = [s.base, ...s.layers], blobs = await Promise.all(parts.map(p => getPic(s, p.pic))); await empty();
+    const build = (p, i) => element({ id: i ? 'l' + next++ : 'base', name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: i ? p.on : true, op: p.op, blob: blobs[i], asset: s.where === 'cloud' ? p.pic : null });
+    const made = parts.map(build); base = made[0]; layers = made.slice(1); current = { id: s.id, where: s.where }; dirty = false; $('setName').value = s.name; $('fade').checked = s.fade !== false; $('secs').value = s.secs || 3; words(); go('stack'); draw(); fit(); bar(); note(''); remember(); for (const p of made) await keepPic(p);
+  } catch { lead.textContent = ''; opening = false; drawShelf(); lead.textContent = `“${s.name}” could not be opened just now. Check your connection and try again.`; return; }
+  opening = false; drawShelf();
+}
+async function dropSet(s) {
+  if (await ask(`Delete “${s.name}”? This can’t be undone.`, [['Delete', true, true], ['Keep it', null]]) !== true) return;
+  try { if (s.where === 'cloud') { await cloud.col.doc(s.id).delete(); shelf.cloud = shelf.cloud.filter(x => x.id !== s.id); await sweep(idsOf(s), s.id); } else { await store('sets', q => q.delete(s.id)); await store('setpics', q => q.delete(IDBKeyRange.bound(s.id + '/', s.id + '/\uffff'))); await readLocal(); }
+    if (current && current.id === s.id) { current = null; dirty = true; setNote(''); bar(); remember(); } drawShelf(); } catch { $('setsLead').textContent = 'That set could not be deleted just now.'; }
+}
+async function renameSet(s, name) { try { if (s.where === 'cloud') await cloud.col.doc(s.id).update({ name }); else { const { where, ...x } = s; await store('sets', q => q.put({ ...x, name }, s.id)); await readLocal(); } if (current && current.id === s.id && !dirty) $('setName').value = name; } catch { $('setsLead').textContent = 'That name could not be saved just now.'; } }
+async function shot(s, img) { if (s.where === 'cloud') { img.src = '/_blob/' + s.thumb; return; } if (!shots.has(s.id)) { try { shots.set(s.id, URL.createObjectURL(await getPic(s, s.id + '/t'))); } catch { return; } } img.src = shots.get(s.id); }
+function drawShelf() {
+  if (opening) return; const list = all(), ul = $('shelf'), typing = ul.contains(document.activeElement) && document.activeElement.matches('.field'); bar(); $('tab-sets').textContent = list.length ? `Sets (${list.length})` : 'Sets';
+  $('setsLead').textContent = list.length ? 'Tap a set to open it in Stack.' : cloudState === 'wait' ? 'Looking for your saved sets…' : 'No saved sets yet. Build a stack, name it and press Save set, and it will show up here.';
+  $('setsWhere').textContent = cloudState === 'none' ? HOME ? 'Sets and pictures are kept on this device only. Deleting the app deletes them.' : 'Sets are being kept in this browser only.' : cloudState === 'slow' || cloudState === 'lost' ? 'Your saved sets can’t be reached right now, so this list may be out of date.' : 'Saving a set stores its pictures privately with this app in your Claude account, so you can open it on any device where you’re signed in.';
+  if (typing) return; ul.replaceChildren(...list.map(s => { const im = make('img', { alt: '', loading: 'lazy' }); shot(s, im); const open = make('button', { className: 'open', onclick: () => openSet(s) }, im); open.setAttribute('aria-label', `Open ${s.name}`); const name = make('input', { className: 'field', value: s.name, maxLength: 80, autocomplete: 'off', enterKeyHint: 'done' }); name.setAttribute('aria-label', 'Set name'); name.onkeydown = e => { if (e.key === 'Enter') name.blur(); }; name.onblur = () => { const v = name.value.trim(); if (!v) name.value = s.name; else if (v !== s.name) { s.name = v; renameSet(s, v); } setTimeout(drawShelf, 0); };
+    const n = s.layers.length, del = make('button', { textContent: 'Delete', className: 'small', onclick: () => dropSet(s) }); del.setAttribute('aria-label', `Delete ${s.name}`); return make('li', { className: 'card' }, open, name, make('div', { className: 'meta small soft' }, make('span', { textContent: `${n} ${n === 1 ? 'layer' : 'layers'}${s.where === 'local' && cloud ? ', this browser only' : ''}` }), del)); }));
+}
+$('setsNew').onclick = async () => { if (await safe()) { await empty(); note(''); go('stack'); } };
+
+/* ---------- tabs ---------- */
+const TABS = ['lift', 'stack', 'sets'];
+function go(t, quiet) { if (!TABS.includes(t)) t = 'stack'; full(false); for (const x of TABS) { $(x).hidden = x !== t; $('tab-' + x).setAttribute('aria-selected', x === t); $('tab-' + x).tabIndex = x === t ? 0 : -1; } if (!quiet && location.hash.slice(1) !== t) location.hash = t; if (t === 'stack') fit(); if (t === 'sets') drawShelf(); scrollTo(0, 0); }
+for (const x of TABS) { $('tab-' + x).onclick = () => go(x); $('tab-' + x).onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = TABS[(TABS.indexOf(x) + d + 3) % 3]; go(n); $('tab-' + n).focus(); } }; }
+addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && $(t).hidden) go(t, true); }); go(location.hash.slice(1) || 'stack', true);
+
+/* ---------- what the Lift tab uses ---------- */
+window.layerStudio = { go, tidy, async add(blob, name, under, fresh) {
+  if (busy || saving || opening) return 'The stack is busy. Try again in a moment.'; if (fresh) { if (!(await safe())) return ''; await empty(); } busy = 1;
+  try { const first = !base; if (first) { const o = await open(under); await setBase(under, o.im); URL.revokeObjectURL(o.url); }
+    const o = await open(blob), p = await makeLayer(blob, o.im, bounds(o.im, o.im.naturalWidth, o.im.naturalHeight)); URL.revokeObjectURL(o.url); p.name = name; layers.unshift(p); draw(); touch(); busy = 0;
+    return first ? `Started a stack with your second picture as the base and “${name}” on top.` : `Added “${name}” to the front of the stack.${p.odd ? ' It is a different shape from the base, so it was centred.' : ''}`;
+  } catch (e) { busy = 0; return e.message || 'That layer could not be added.'; } } };
+
+}
