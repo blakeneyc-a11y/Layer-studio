@@ -383,6 +383,25 @@ function compose(src, base, w, h, det, edit, opt) {
   return out;
 }
 
+/* ---------- cleaning a finished layer, without its base ----------
+   Takes off three things: dark see-through shading away from anything solid (cast shadow), faint haze, and stray
+   specks. A layer that is see-through nearly everywhere (a veil, a glow) keeps its haze, since that is the layer. */
+function tidy(L, w, h) {
+  const N = w * h, k = Math.max(1, Math.max(w, h) / 1500), solid = new Uint8Array(N); let seen = 0, hard = 0, gone = 0;
+  for (let i = 0; i < N; i++) { const a = L[i * 4 + 3]; if (a > 20) seen++; if (a >= 190) { solid[i] = 1; hard++; } }
+  if (!seen) return 0; const wipe = i => { const p = i * 4; if (L[p + 3] > 8) gone++; L[p] = L[p + 1] = L[p + 2] = L[p + 3] = 0; };
+  if (hard > seen * .1) { const d = distance(solid, w, h), rim = Math.round(2.5 * 3 * k);
+    for (let i = 0; i < N; i++) { const p = i * 4, a = L[p + 3]; if (!a || solid[i] || d[i] <= rim) continue; if (a < 64 || Math.max(L[p], L[p + 1], L[p + 2]) < 90) wipe(i); } }
+  const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = L[i * 4 + 3] > 20 ? 1 : 0;
+  const { lab, info } = components(m, w, h), sum = new Float64Array(info.length); let big = 0; for (let i = 1; i < info.length; i++) big = Math.max(big, info[i].area);
+  for (let i = 0; i < N; i++) if (lab[i]) sum[lab[i]] += L[i * 4 + 3];
+  const drop = info.map(r => r && r.area < big && (r.area < Math.max(40 * k * k, big * .0003) || (r.area < big * .01 && sum[r.id] / r.area < 140)));
+  for (let i = 0; i < N; i++) if (lab[i] && drop[lab[i]]) wipe(i);
+  for (let i = 0; i < N; i++) m[i] = L[i * 4 + 3] > 20 ? 1 : 0; const near = distance(m, w, h), rim = Math.round(2.5 * 3 * k);   // haze round what was just taken off
+  for (let i = 0; i < N; i++) if (L[i * 4 + 3] && near[i] > rim) wipe(i);
+  return gone;
+}
+
 /* stack the layer on base exactly as an editor would (8-bit), compare with src */
 function verify(src, base, layer, w, h) {
   const N = w * h, H = new Float64Array(256), Hin = new Float64Array(256), Hb = new Float64Array(256); let n = 0;
@@ -520,8 +539,13 @@ function finish(job, edit, off, opt) {
     for (let step = 0; step < reach && edge.length; step++) { const next = []; for (const i of edge) { const x = i % cw, id = reg[i];
       for (const j of [x ? i - 1 : -1, x < cw - 1 ? i + 1 : -1, i - cw, i + cw]) if (j >= 0 && j < n && !reg[j] && L[j * 4 + 3]) { reg[j] = id; next.push(j); } } edge = next; }
     for (let i = 0; i < n; i++) if (!reg[i] && L[i * 4 + 3]) reg[i] = 65535;
+    // small pieces that hardly differ from the base are smudges, and tiny ones are specks. They start off, and a tap brings one back
+    const diff = new Float64Array(list.length + 1), cnt = new Float64Array(list.length + 1);
+    for (let i = 0; i < n; i++) { const g = lab[i] ? map[lab[i]] : 0; if (g) { const p = i * 4; diff[g] += Math.max(Math.abs(job.cs[p] - job.cb[p]), Math.abs(job.cs[p + 1] - job.cb[p + 1]), Math.abs(job.cs[p + 2] - job.cb[p + 2])); cnt[g]++; } }
+    for (const r of list) { const big = list[0].area, d = diff[r.id] / Math.max(1, cnt[r.id]); r.stray = r.id > 1 && (r.area < Math.min(150 * P, big * .002) || (r.area < big * .01 && d < 28 + 2 * job.info.noise) || (r.area < big * .1 && d < 14 + 2 * job.info.noise)); }
     job.reg = reg; job.regions = list;
   }
+  const flip = off || new Set(); off = new Set(job.regions.filter(r => (!!opt.clean && r.stray) !== flip.has(r.id)).map(r => r.id));   // taps flip a piece from where it started
   for (let i = 0; i < n; i++) { const r = job.reg[i], hand = e && e[i] === 1; if (!hand && (r === 65535 || (r && off && off.has(r)))) L[i * 4 + 3] = 0; if (!L[i * 4 + 3]) L[i * 4] = L[i * 4 + 1] = L[i * 4 + 2] = 0; }
   for (let y = 0; y < ch; y++) layer.set(L.subarray(y * cw * 4, (y + 1) * cw * 4), ((y + y0) * w + x0) * 4);
   if (edit) for (let i = 0; i < w * h; i++) if (edit[i] === 1) { const p = i * 4; if (!layer[p + 3]) { layer[p] = S[p]; layer[p + 1] = S[p + 1]; layer[p + 2] = S[p + 2]; layer[p + 3] = 255; } }
@@ -566,12 +590,13 @@ function psd(base, layer, w, h) {                  // two layers, full canvas: b
   return new Blob(parts, { type: 'image/vnd.adobe.photoshop' });
 }
 
-if (module) module.exports = { detect, compose, verify, blockNoise, components, distance, windows, localMovement, align, resample, exposure, analyse, finish, png, psd };
+if (module) module.exports = { tidy, detect, compose, verify, blockNoise, components, distance, windows, localMovement, align, resample, exposure, analyse, finish, png, psd };
 else {
   let job = null, last = null, pics = null;
   self.onmessage = async ({ data: m }) => {
     const say = (t, x, tr) => self.postMessage({ t, id: m.id, ...x }, tr || []);
     try {
+      if (m.t === 'tidy') { const L = new Uint8ClampedArray(m.px), gone = tidy(L, m.w, m.h); return say('tidy', { px: L.buffer, gone }, [L.buffer]); }
       if (m.t === 'load') pics = { src: new Uint8ClampedArray(m.src), sw: m.sw, sh: m.sh, base: new Uint8ClampedArray(m.base), w: m.w, h: m.h };
       if (m.t === 'swap') pics = { src: pics.base, sw: pics.w, sh: pics.h, base: pics.src, w: pics.sw, h: pics.sh };
       const fresh = m.t === 'load' || m.t === 'detect' || m.t === 'swap';

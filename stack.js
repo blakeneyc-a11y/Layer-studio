@@ -74,8 +74,8 @@ function list() {
     li.append(make('div', { className: 'row' }, grip, make('img', { className: 'thumb', src: p.url, alt: '' }), name, more, make('label', { className: 'sw' }, box)));
     const out = make('output', { textContent: Math.round(p.op * 100) + '%' }), op = make('input', { type: 'range', min: 0, max: 100, value: Math.round(p.op * 100) }); op.setAttribute('aria-label', `Strength of ${p.name}`);
     op.oninput = () => { p.op = op.value / 100; out.textContent = op.value + '%'; p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
-    const up = make('button', { textContent: 'Forward', disabled: i === 0, onclick: () => shift(i, i - 1) }), down = make('button', { textContent: 'Back', disabled: i === layers.length - 1, onclick: () => shift(i, i + 1) }), del = make('button', { textContent: 'Remove', onclick: () => remove(p) });
-    const det = make('div', { className: 'det', hidden: !p.open }, make('label', { className: 'rng small' }, make('span', {}, 'Strength ', out), op), make('div', { className: 'bar' }, up, down, del)); li.append(det);
+    const up = make('button', { textContent: 'Forward', disabled: i === 0, onclick: () => shift(i, i - 1) }), down = make('button', { textContent: 'Back', disabled: i === layers.length - 1, onclick: () => shift(i, i + 1) }), fix = make('button', { textContent: 'Clean up', onclick: () => cleanUp(p) }), del = make('button', { textContent: 'Remove', onclick: () => remove(p) });
+    const det = make('div', { className: 'det', hidden: !p.open }, make('label', { className: 'rng small' }, make('span', {}, 'Strength ', out), op), make('div', { className: 'bar' }, fix, up, down, del)); li.append(det);
     more.onclick = () => { p.open = !p.open; det.hidden = !p.open; more.setAttribute('aria-expanded', p.open); };
     grip.onkeydown = e => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
     grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
@@ -83,6 +83,12 @@ function list() {
   $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add as many as you need; you can pick several at once.' })));
 }
 function shift(a, b) { if (b < 0 || b >= layers.length) return false; layers.splice(b, 0, ...layers.splice(a, 1)); draw(); touch(); return true; }
+async function cleanUp(p) {
+  if (busy || saving || opening) return; full(false); try { await p.el.decode(); await base.el.decode(); } catch {} const w = p.el.naturalWidth, h = p.el.naturalHeight; if (!w) return note(`${p.name} could not be opened to clean.`);
+  const kx = w / p.w, ky = h / p.h, blob = await window.layerClean({ name: p.name, img: p.el, under: { img: base.el, x: (base.x - p.x) * kx, y: (base.y - p.y) * ky, w: base.w * kx, h: base.h * ky } }); if (!blob || !layers.includes(p)) return;
+  const was = p.blob, set = async b => { const o = p.url; p.blob = b; p.asset = null; p.url = URL.createObjectURL(b); p.el.src = p.url; try { await p.el.decode(); } catch {} URL.revokeObjectURL(o); draw(); touch(); await keepPic(p); };
+  await set(blob); note(`Cleaned up ${p.name}.`, () => { note(''); if (layers.includes(p)) set(was); });
+}
 function remove(p) {
   const i = layers.indexOf(p); layers.splice(i, 1); if (gone) forget(gone.p); gone = { p, i }; draw(); touch();
   note(`Removed ${p.name}.`, () => { if (!gone) return; layers.splice(Math.min(gone.i, layers.length), 0, gone.p); gone = null; note(''); draw(); touch(); });

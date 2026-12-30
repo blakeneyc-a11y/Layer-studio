@@ -10,7 +10,7 @@ function hire() {
   worker = new Worker(URL.createObjectURL(new Blob([`(${layerCore})(self)`], { type: 'text/javascript' })));
   worker.onmessage = e => hear(e.data); worker.onerror = () => { worker.terminate(); worker = null; again = null; fail('The comparison stopped. The pictures may be too large for this device; try smaller copies.'); };
 }
-const opt = () => ({ sens: +$('sens').value, holes: +$('holes').value, shadows: $('shadows').checked, move: $('move').checked });
+const opt = () => ({ sens: +$('sens').value, holes: +$('holes').value, shadows: $('shadows').checked, clean: $('clean').checked, move: $('move').checked });
 function progress(text, f) { $('busy').hidden = !text; $('toStack').disabled = $('toNew').disabled = !!text; if (text) { $('busyText').textContent = text; $('busyBar').style.width = Math.round(f * 100) + '%'; } }
 function fail(t) { busy = false; progress(''); $('warn').hidden = false; $('warn').textContent = t; }
 
@@ -50,7 +50,7 @@ function tell(m) {
   $('warn').hidden = !w; $('warn').textContent = w;
   if (s.covered) {
     out.push(`Stacked on the second picture, ${pc(s.layer.le1)} of the layer's pixels match the first picture to within 1 step out of 255.`);
-    const rest = 1 - s.all.le8; out.push(rest < .0005 ? 'The rest of the picture matches too.' : `Across the whole picture, ${pc(rest)} still differs visibly${$('move').checked ? ', mostly things left out because they only slid a little' : ''}.`);
+    const rest = 1 - s.all.le8; out.push(rest < .0005 ? 'The rest of the picture matches too.' : `Across the whole picture, ${pc(rest)} still differs visibly${!$('shadows').checked || $('clean').checked ? ', mostly the shadow and smudges that were cleaned off' : $('move').checked ? ', mostly things left out because they only slid a little' : ''}.`);
   }
   if (a.mode === 'same') out.push('The two pictures were already lined up.');
   else if (a.mode === 'shift') out.push(`The first picture was moved ${Math.abs(a.M[2])} px sideways and ${Math.abs(a.M[5])} px up or down to line up.`);
@@ -61,7 +61,7 @@ function tell(m) {
 const note = t => { $('saveNote').textContent = t; };
 const NOTES = { move: 'Drag to move around, pinch or scroll to zoom.', piece: '', add: 'Paint over anything the layer missed.', erase: 'Paint over anything that should not be in the layer.' };
 function tools() {
-  const off = offList().length, n = regions.length; NOTES.piece = n ? `${n} separate ${n === 1 ? 'piece' : 'pieces'} found${off ? `, ${off} dropped` : ''}. Tap one to drop it, tap again to bring it back.` : 'No pieces found.';
+  const flip = new Set(offList()), off = regions.filter(r => ($('clean').checked && !!r.stray) !== flip.has(r.id)).length, n = regions.length; NOTES.piece = n ? `${n} separate ${n === 1 ? 'piece' : 'pieces'} found${off ? `, ${off} dropped` : ''}. Tap one to drop it, or tap a dashed box to bring that one back.` : 'No pieces found.';
   $('toolNote').textContent = NOTES[tool]; $('brushRow').hidden = tool !== 'add' && tool !== 'erase'; $('brushOut').textContent = $('brush').value + ' px';
   $('undo').disabled = $('clear').disabled = !actions.length; $('redo').disabled = !undone.length;
   for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.t === tool); for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.v === mode);
@@ -91,6 +91,7 @@ function paint() {
   vx.clearRect(0, 0, view.width, view.height); const on = $('on').checked;
   if (mode !== 'layer') put(vx, cBase); if (mode === 'layer' ? true : on) put(vx, cLayer);
   if (mode === 'mask') { const x = scratch.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, scratch.width, scratch.height); put(x, cLayer); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#e0162f'; x.fillRect(0, 0, scratch.width, scratch.height); vx.globalAlpha = .62; vx.drawImage(scratch, 0, 0); vx.globalAlpha = 1; }
+  if (tool === 'piece' && regions.length) { const flip = new Set(offList()), d = Math.min(3, devicePixelRatio || 1); vx.setLineDash([6 * d, 5 * d]); for (const r of regions) if (($('clean').checked && !!r.stray) !== flip.has(r.id)) { const g = 5 * d, a = [r.x0 * cam.s + cam.x - g, r.y0 * cam.s + cam.y - g, (r.x1 - r.x0 + 1) * cam.s + 2 * g, (r.y1 - r.y0 + 1) * cam.s + 2 * g]; vx.lineWidth = 3 * d; vx.strokeStyle = '#fff'; vx.strokeRect(...a); vx.lineWidth = 1.5 * d; vx.strokeStyle = '#c4152d'; vx.strokeRect(...a); } vx.setLineDash([]); }
   if (stroke) { vx.strokeStyle = vx.fillStyle = stroke.add ? 'rgba(224,22,47,.5)' : 'rgba(255,255,255,.6)'; vx.lineCap = vx.lineJoin = 'round'; vx.lineWidth = stroke.r * 2 * cam.s; vx.beginPath(); stroke.pts.forEach(([x, y], i) => vx[i ? 'lineTo' : 'moveTo'](x * cam.s + cam.x, y * cam.s + cam.y)); if (stroke.pts.length === 1) vx.lineTo(stroke.pts[0][0] * cam.s + cam.x + .1, stroke.pts[0][1] * cam.s + cam.y); vx.stroke(); }
   if (hover && (tool === 'add' || tool === 'erase')) { vx.beginPath(); vx.arc(hover[0], hover[1], $('brush').value / 2 * cam.s, 0, 7); vx.lineWidth = 3; vx.strokeStyle = '#fff'; vx.stroke(); vx.lineWidth = 1.5; vx.strokeStyle = '#111'; vx.stroke(); }
 }
@@ -135,7 +136,9 @@ document.addEventListener('keydown', e => { if (page.hidden) return; if ((e.meta
 const SENS = ['Lowest', 'Lower', 'Low', 'Normal', 'High', 'Higher', 'Highest'], labels = () => { $('sensOut').textContent = SENS[+$('sens').value + 3]; $('holesOut').textContent = $('holes').value + ' px'; };
 $('sens').oninput = $('holes').oninput = labels; labels();
 const rerun = () => { actions = actions.filter(a => a.k === 'stroke'); undone = []; send({ t: 'detect', opt: opt() }); };
-$('sens').onchange = $('holes').onchange = $('move').onchange = rerun; $('shadows').onchange = redo;
+$('sens').onchange = $('holes').onchange = $('move').onchange = $('clean').onchange = $('shadows').onchange = () => { same(); rerun(); };
+// one switch on the batch page stands for both clean-up settings
+const same = () => { $('manyClean').checked = $('clean').checked && !$('shadows').checked; }; $('manyClean').onchange = () => { $('clean').checked = $('manyClean').checked; $('shadows').checked = !$('manyClean').checked; }; same();
 
 /* ---------- saving ---------- */
 let downloads = null, name = 'picture'; try { self.claude?.use?.('downloads').then(d => { downloads = d; }).catch(() => {}); } catch {}
@@ -247,7 +250,7 @@ async function pick(files) {
 }
 function cards() {
   const L = shelfB.items, n = L.length - 1, ul = $('manyList'); let k = 0; $('goMany').hidden = n < 1; $('goMany').disabled = shelfB.busy; $('goMany').textContent = shelfB.done ? 'Open the stack' : `Lift ${n} ${n === 1 ? 'layer' : 'layers'}`; $('manyClear').hidden = !L.length || shelfB.busy;
-  $('manyPick').hidden = shelfB.busy; $('manyPickText').textContent = L.length && !shelfB.done ? 'Add more pictures' : L.length ? 'Choose new pictures' : 'Choose pictures';
+  $('manyPick').hidden = shelfB.busy; $('manyCleanRow').hidden = n < 1 || shelfB.busy || shelfB.done; $('manyPickText').textContent = L.length && !shelfB.done ? 'Add more pictures' : L.length ? 'Choose new pictures' : 'Choose pictures';
   $('manyLead').textContent = shelfB.done ? 'All done. Rename and reorder the layers in Stack, or touch one up here if its edge needs work.' : L.length > 1 ? 'Check the base is the plain picture, the one everything else goes on top of. Tap a different one to change it.' : 'Choose every picture together: the plain one, plus one for each thing you want as its own layer.';
   if (!$('batch').hidden && !page.classList.contains('ready')) $('lead').hidden = !!L.length; ul.replaceChildren(...L.map(it => { const isRoot = it === shelfB.root; if (!isRoot) k++; const pic = el('button', { className: 'shot', disabled: shelfB.busy || shelfB.done, onclick: () => { shelfB.root = it; shelfB.chosen = true; cards(); } }); pic.setAttribute('aria-pressed', isRoot); pic.setAttribute('aria-label', isRoot ? 'This is the base' : `Use picture ${L.indexOf(it) + 1} as the base`); const c = el('canvas', { width: it.thumb.width, height: it.thumb.height }); c.getContext('2d').drawImage(it.thumb, 0, 0); pic.append(c); if (isRoot) pic.append(el('span', { className: 'tag', textContent: 'Base' }));
     const li = el('li', {}, pic); it.label = it.name || `Layer ${k}`;
