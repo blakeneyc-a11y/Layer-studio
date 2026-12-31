@@ -16,6 +16,7 @@ function progress(text, f) { $('busy').hidden = !text; $('toStack').disabled = $
 function fail(t) { busy = false; progress(''); $('warn').hidden = false; $('warn').textContent = t; }
 
 function send(msg, tr) { // one job at a time; the latest request waits its turn
+  if (!worker) { if (pics.A && pics.B && msg.t !== 'load') start(); return; }
   if (busy) { if (!again || msg.t !== 'compose' || again[0].t === 'compose') again = [msg, tr]; return; }
   busy = true; stamp++; files = {}; msg.id = ++seq;
   if (msg.t === 'compose' || msg.t === 'detect') { msg.edit = editMap(); msg.off = offList(); }
@@ -145,7 +146,7 @@ const same = () => { $('manyClean').checked = $('clean').checked && !$('shadows'
 let downloads = null, name = 'picture'; try { self.claude?.use?.('downloads').then(d => { downloads = d; }).catch(() => {}); } catch {}
 const FILE = { layer: () => name + '-layer.png', psd: () => name + '-layers.psd', base: () => name + '-bottom.png' };
 function make(kind, go) {
-  if (files[kind]) return go(files[kind]); if (busy) { note('One moment, still working on the layer.'); return; }
+  if (files[kind]) return go(files[kind]); if (!worker) { note('Choose the photos again first.'); return; } if (busy) { note('One moment, still working on the layer.'); return; }
   note('Getting the file ready…'); const had = waiting[kind]; waiting[kind] = { stamp, go, redo: () => make(kind, go) }; if (!had) worker.postMessage({ t: 'file', kind });
 }
 function show(blob) { const i = $('picImg'); if (i.src) URL.revokeObjectURL(i.src); i.src = URL.createObjectURL(blob); $('pic').hidden = false; $('picClose').focus(); note(''); }
@@ -168,7 +169,8 @@ let handing = false;
 const hand = fresh => { if (handing) return; handing = true; setTimeout(() => { handing = false; }, 700); // two quick taps count as one
  make('layer', async blob => {
   note(''); $('sent').textContent = 'Adding…'; const label = $('layerName').value.trim() || 'Layer', under = pics.B.small < 1 ? await new Promise(r => { worker.addEventListener('message', function f(e) { if (e.data.t === 'file' && e.data.kind === 'base') { worker.removeEventListener('message', f); r(e.data.blob); } }); worker.postMessage({ t: 'file', kind: 'base' }); }) : pics.B.file;
-  if (target) { const said = await window.layerStudio.swap(target.id, blob, label); if (said) { target = null; many(true); return arrive(said); } target = null; }
+  if (target) { const said = await window.layerStudio.swap(target.id, blob, label); if (said.startsWith('Updated')) { target = null; many(true); return arrive(said); } if (said) { $('sent').textContent = said; return; }
+    target = null; $('toStack').textContent = 'Add to my layers'; $('sent').textContent = 'The layer this came from is no longer open, so nothing was changed. You can add it as a new layer instead.'; return; }
   const said = await window.layerStudio.add(blob, label, under, fresh); if (said.startsWith('Added') || said.startsWith('“')) arrive(said); else $('sent').textContent = said;
 }); };
 $('toStack').onclick = () => hand(false); $('toNew').onclick = () => hand(true);
@@ -191,7 +193,7 @@ async function take(k, list) {
   if (pics.A && pics.B) start();
 }
 function start() {
-  if (!worker) hire(); const { A, B } = pics; actions = []; undone = []; name = A.name; $('layerName').value = window.layerStudio.tidy(A.name); $('sent').textContent = ''; cBase = null; reg = null; target = null; $('toStack').textContent = 'Add to my layers'; $('toNew').hidden = false;
+  if (!worker) { busy = false; again = null; waiting = {}; hire(); } const { A, B } = pics; actions = []; undone = []; name = A.name; $('layerName').value = window.layerStudio.tidy(A.name); $('sent').textContent = ''; cBase = null; reg = null; target = null; $('toStack').textContent = 'Add to my layers'; $('toNew').hidden = false;
   page.classList.add('ready'); $('lead').hidden = true; $('work').hidden = false; $('swap').hidden = false; $('intro').hidden = true; tools(); progress('Reading the pictures', .01);
   const a = A.px.slice().buffer, b = B.px.slice().buffer; send({ t: 'load', src: a, sw: A.w, sh: A.h, base: b, w: B.w, h: B.h, opt: opt() }, [a, b]);
   if (A.small < 1 || B.small < 1) note(`A picture was over ${Math.round(MAX / 1e6)} megapixels, so it was made smaller to fit this device.`); else note('Full size, so it lines up when you place it over the original.');
@@ -250,18 +252,18 @@ function plan() { // which pictures already contain which others' layers
 async function pick(files) {
   files = [...files].filter(f => !f.type || f.type.startsWith('image/')); if (!files.length || shelfB.busy) return; const bad = [], old = shelfB.done ? [] : shelfB.items, add = []; $('manyNote').textContent = 'Reading the pictures…';
   for (const f of files) try { add.push(await glance(f)); } catch (e) { bad.push(e.message); }
-  shelfB.items = [...old, ...add]; shelfB.done = false; let k = 0; for (const it of shelfB.items) if (it.name == null) it.name = plainName(it.file.name || '');
+  shelfB.items = [...old, ...add]; shelfB.done = false; shelfB.ready = null; let k = 0; for (const it of shelfB.items) if (it.name == null) it.name = plainName(it.file.name || '');
   if (shelfB.items.length > 1 && !(old.length && shelfB.chosen)) { shelfB.root = guessBase(); shelfB.chosen = false; }
   $('manyNote').textContent = bad.join(' '); cards();
 }
 function cards() {
-  const L = shelfB.items, n = L.length - 1, ul = $('manyList'); let k = 0; $('goMany').hidden = n < 1; $('goMany').disabled = shelfB.busy; $('goMany').textContent = shelfB.done ? 'See my layers' : `Make ${n} ${n === 1 ? 'layer' : 'layers'}`; $('manyClear').hidden = !L.length || shelfB.busy;
+  const L = shelfB.items, n = L.length - 1, ul = $('manyList'); let k = 0; $('goMany').hidden = n < 1; $('goMany').disabled = shelfB.busy; $('goMany').textContent = shelfB.ready ? 'Use these layers' : shelfB.done ? 'See my layers' : `Make ${n} ${n === 1 ? 'layer' : 'layers'}`; $('manyClear').hidden = !L.length || shelfB.busy;
   $('manyPick').classList.toggle('main', !L.length); $('manyPick').hidden = shelfB.busy; $('manyCleanRow').hidden = n < 1 || shelfB.busy || shelfB.done; $('manyPickText').textContent = L.length && !shelfB.done ? 'Add more photos' : L.length ? 'Choose new photos' : 'Choose photos'; $('oneRow').hidden = !!L.length;
   $('manyLead').textContent = shelfB.done ? 'All done. Your layers are ready to edit in the Layers tab.' : L.length > 1 ? 'Check the photo marked Background is the plain one. If not, tap the right one.' : 'Choose your photos together: one plain photo, plus the same shot with each thing added. Every added thing becomes its own layer.';
   ul.replaceChildren(...L.map(it => { const isRoot = it === shelfB.root; if (!isRoot) k++; const pic = el('button', { className: 'shot', disabled: shelfB.busy || shelfB.done, onclick: () => { shelfB.root = it; shelfB.chosen = true; cards(); } }); pic.setAttribute('aria-pressed', isRoot); pic.setAttribute('aria-label', isRoot ? 'This is the background' : `Use photo ${L.indexOf(it) + 1} as the background`); const c = el('canvas', { width: it.thumb.width, height: it.thumb.height }); c.getContext('2d').drawImage(it.thumb, 0, 0); pic.append(c); if (isRoot) pic.append(el('span', { className: 'tag', textContent: 'Background' }));
     const li = el('li', {}, pic); it.label = it.name || `Layer ${k}`;
     if (!isRoot) { const f = el('input', { className: 'field', value: it.name || '', placeholder: `Layer ${k}`, maxLength: 80, autocomplete: 'off', enterKeyHint: 'done' }); f.setAttribute('aria-label', 'Layer name'); f.disabled = shelfB.busy || shelfB.done; f.oninput = () => { it.name = f.value.trim(); it.label = it.name || f.placeholder; }; f.onkeydown = e => { if (e.key === 'Enter') f.blur(); }; li.append(f); }
-    if (it.said && !isRoot) li.append(el('p', { className: 'small soft', textContent: it.said })); if (it.id && shelfB.done) li.append(el('button', { className: 'link small', textContent: 'Redo the cut-out', onclick: () => touchUp(it) })); return li; }));
+    if (it.said && !isRoot) li.append(el('p', { className: 'small soft', textContent: it.said })); if (it.id && shelfB.done && window.layerStudio.find(it.id)) li.append(el('button', { className: 'link small', textContent: 'Redo the cut-out', onclick: () => touchUp(it) })); return li; }));
 }
 const listed = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0];
 const reveal = async f => { const p = await read(f); p.thumb.width = p.thumb.height = 0; return p; };
@@ -273,7 +275,7 @@ function liftPair(job, tick) { // one pair on its own helper, which is let go af
 }
 const asFile = async (px, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0); const b = await new Promise(r => c.toBlob(r, 'image/png')); c.width = c.height = 0; return new File([b], 'under.png', { type: 'image/png' }); };
 async function goMany() {
-  if (shelfB.done) return window.layerStudio.go('stack'); if (shelfB.busy || shelfB.items.length < 2) return; if (!(await window.layerStudio.clear())) return; shelfB.busy = true; shelfB.halt = false; for (const it of shelfB.items) { it.said = ''; it.id = null; it.blob = null; it.base = null; } cards(); $('manyBusy').hidden = false; $('manyText').textContent = 'Getting ready…'; $('manyBar').style.width = '1%'; $('manyNote').textContent = '';
+  if (shelfB.ready) return deliver(true); if (shelfB.done) return window.layerStudio.go('stack'); if (shelfB.busy || shelfB.items.length < 2) return; if (!(await window.layerStudio.clear())) return; shelfB.busy = true; shelfB.halt = false; for (const it of shelfB.items) { it.said = ''; it.id = null; it.blob = null; it.base = null; } cards(); $('manyBusy').hidden = false; $('manyText').textContent = 'Getting ready…'; $('manyBar').style.width = '1%'; $('manyNote').textContent = '';
   const run = plan(), root = shelfB.root, made = []; let lock = null, stopped = false; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
   const bar = (i, t, f) => { $('manyBusy').hidden = false; $('manyText').textContent = `${run[i].label}, ${i + 1} of ${run.length}: ${t.charAt(0).toLowerCase() + t.slice(1)}`; $('manyBar').style.width = Math.round((i + f) / run.length * 100) + '%'; };
   try {
@@ -290,13 +292,18 @@ async function goMany() {
           if (needed) { const L = new Uint8ClampedArray(r.layer); for (let p = 0; p < keep.length; p += 4) { const a = L[p + 3]; if (a) for (let c = 0; c < 3; c++) keep[p + c] = (L[p + c] * a + keep[p + c] * (255 - a)) / 255; } it.lined = await asFile(keep, W0, H0); } }
       } catch (e) { if (e.message === 'stopped') throw e; it.said = e.message || 'This one could not be cut out.'; }
       cards(); }
-    if (shelfB.halt) throw Error('stopped'); if (made.length) { const ids = await window.layerStudio.batch(rootFile, made.map(it => ({ blob: it.blob, name: it.label }))); made.forEach((it, i) => { it.id = ids[i]; }); shelfB.done = true; shelfB.rootFile = rootFile; }
+    if (shelfB.halt) throw Error('stopped'); if (made.length) { shelfB.ready = { made, rootFile }; $('manyBusy').hidden = true; await deliver(false); }
     const lost = run.length - made.length; $('manyNote').textContent = made.length ? `${made.length} ${made.length === 1 ? 'layer is' : 'layers are'} ready${lost ? `, but ${lost} ${lost === 1 ? 'photo' : 'photos'} had nothing new in ${lost === 1 ? 'it' : 'them'}` : ''}.` : 'None of these pictures gave a layer. Check that the plain one is marked Background.';
   } catch (e) { stopped = e.message === 'stopped'; $('manyNote').textContent = stopped ? 'Stopped. No layers were added.' : e.message || 'That did not work.'; }
-  for (const it of run) it.lined = null; try { lock?.release(); } catch {} shelfB.busy = false; $('manyBusy').hidden = true; cards(); if (made.length && !stopped && shelfB.done && !page.hidden && made.length === run.length) { window.layerStudio.go('stack'); window.layerStudio.note(`${made.length === 1 ? 'Your layer is' : `Your ${made.length} layers are`} ready. Tap one to edit it.`); }
+  for (const it of run) it.lined = null; try { lock?.release(); } catch {} shelfB.busy = false; $('manyBusy').hidden = true; cards(); if (shelfB.ready) $('manyNote').textContent = 'Your cut-outs are ready and waiting here.'; if (made.length && !stopped && shelfB.done && !page.hidden && made.length === run.length) { window.layerStudio.go('stack'); window.layerStudio.note(`${made.length === 1 ? 'Your layer is' : `Your ${made.length} layers are`} ready. Tap one to edit it.`); }
 }
-async function touchUp(it) { if (busy) return; target = { id: it.id, name: it.label }; many(false); $('warn').hidden = true; const keep = target; try { place('A', null); place('B', null); place('A', await read(it.file)); place('B', await read(it.base || shelfB.rootFile)); } catch (e) { return fail(e.message); } start(); target = keep; $('layerName').value = it.label; $('toStack').textContent = 'Keep this cut-out'; $('toNew').hidden = true; }
-window.layerLift = { has: id => shelfB.done && !busy && shelfB.items.some(it => it.id === id), adjust: id => touchUp(shelfB.items.find(it => it.id === id)) };
-$('manyFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; pick(f); }; $('goMany').onclick = goMany; $('manyStop').onclick = () => { shelfB.halt = true; $('manyText').textContent = 'Stopping…'; shelfB.stop?.(); }; $('manyClear').onclick = () => { Object.assign(shelfB, { items: [], root: null, chosen: false, done: false }); $('manyNote').textContent = ''; cards(); };
+// Hand the finished cut-outs over. Layers may have been opened or made meanwhile, so ask about those first rather than replace them.
+async function deliver(tapped) {
+  const { made, rootFile } = shelfB.ready; await window.layerStudio.idle(); if (!(await window.layerStudio.clear())) { $('manyNote').textContent = 'Your cut-outs are ready and waiting here.'; if (tapped) cards(); return; }
+  const ids = await window.layerStudio.batch(rootFile, made.map(it => ({ blob: it.blob, name: it.label }))); made.forEach((it, i) => { it.id = ids[i]; }); shelfB.done = true; shelfB.rootFile = rootFile; shelfB.ready = null; if (tapped) { cards(); window.layerStudio.go('stack'); }
+}
+async function touchUp(it) { if (busy) return; const now = window.layerStudio.find(it.id); if (!now) return cards(); target = { id: it.id, name: now.name }; many(false); $('warn').hidden = true; const keep = target; try { place('A', null); place('B', null); place('A', await read(it.file)); place('B', await read(it.base || shelfB.rootFile)); } catch (e) { return fail(e.message); } start(); target = keep; $('layerName').value = keep.name; $('toStack').textContent = 'Keep this cut-out'; $('toNew').hidden = true; }
+window.layerLift = { refresh: () => cards(), waiting: () => shelfB.busy || (shelfB.items.length > 0 && !shelfB.done), has: id => shelfB.done && !busy && shelfB.items.some(it => it.id === id), adjust: id => touchUp(shelfB.items.find(it => it.id === id)) };
+$('manyFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; pick(f); }; $('goMany').onclick = goMany; $('manyStop').onclick = () => { shelfB.halt = true; $('manyText').textContent = 'Stopping…'; shelfB.stop?.(); }; $('manyClear').onclick = () => { Object.assign(shelfB, { ready: null, items: [], root: null, chosen: false, done: false }); $('manyNote').textContent = ''; cards(); };
 $('batch').ondragover = e => { e.preventDefault(); }; $('batch').ondrop = e => { e.preventDefault(); pick(e.dataTransfer.files); }; cards();
 }

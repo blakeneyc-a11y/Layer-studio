@@ -6,14 +6,14 @@
 const $ = id => document.getElementById('clean-' + id), root = document.getElementById('clean'), view = $('view'), vx = view.getContext('2d');
 const canvas = (w, h, read) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return [c, c.getContext('2d', { willReadFrequently: !!read })]; };
 const TILE = 256, ROOM = 120e6;                    // undo keeps up to this many bytes
-let W = 0, H = 0, cur = null, cx = null, old = null, under = null, cam = null, tool = 'erase', look = 'base', steps = [], redone = [], open = null, step = null, stroke = null, busy = false, glow = null, stale = true;
+let W = 0, H = 0, cur = null, cx = null, old = null, under = null, cam = null, tool = 'erase', look = 'base', steps = [], redone = [], open = null, step = null, stroke = null, busy = false, trimmed = false, glow = null, stale = true;
 
 /* ---------- undo: only the tiles a change touched are remembered ---------- */
 const begin = () => { step = new Map(); };
 function guard(x0, y0, x1, y1) { // call before changing this area
   for (let ty = Math.max(0, Math.floor(y0 / TILE)); ty * TILE < Math.min(H, y1); ty++) for (let tx = Math.max(0, Math.floor(x0 / TILE)); tx * TILE < Math.min(W, x1); tx++) {
     const k = ty * 100000 + tx; if (!step.has(k)) step.set(k, cx.getImageData(tx * TILE, ty * TILE, Math.min(TILE, W - tx * TILE), Math.min(TILE, H - ty * TILE))); } }
-function commit() { if (step && step.size) { steps.push(step); redone = []; let n = 0; for (let i = steps.length - 1; i >= 0; i--) { for (const t of steps[i].values()) n += t.data.length; if (n > ROOM && i < steps.length - 1) { steps.splice(0, i + 1); break; } } } step = null; tools(); }
+function commit() { if (step && step.size) { steps.push(step); redone = []; let n = 0; for (let i = steps.length - 1; i >= 0; i--) { for (const t of steps[i].values()) n += t.data.length; if (n > ROOM && i < steps.length - 1) { steps.splice(0, i + 1); trimmed = true; break; } } } step = null; tools(); }
 function put(s) { const back = new Map(); for (const [k, t] of s) { const x = k % 100000 * TILE, y = Math.floor(k / 100000) * TILE; back.set(k, cx.getImageData(x, y, t.width, t.height)); cx.putImageData(t, x, y); } stale = true; return back; }
 const undo = () => { if (steps.length && !busy && !stroke) { redone.push(put(steps.pop())); say(''); tools(); draw(); } }, redo = () => { if (redone.length && !busy && !stroke) { steps.push(put(redone.pop())); say(''); tools(); draw(); } };
 
@@ -97,13 +97,13 @@ new ResizeObserver(() => { if (cur && root.open) { fit(); draw(); } }).observe(v
 
 /* ---------- open and close ---------- */
 let sure = false; const close = out => { const f = open; open = null; ptr.clear(); stroke = step = pinch = tap = glow = under = null; for (const c of [cur, old]) if (c) c.width = c.height = 0; cur = cx = old = null; steps = []; redone = []; busy = false; root.close(); f && f(out); };
-const leave = () => { if (steps.length && !sure) { sure = true; $('cancel').textContent = 'Discard changes'; say('You have changes that aren’t kept yet. Tap Done to keep them.'); return; } close(null); };
+const leave = () => { if ((steps.length || trimmed) && !sure) { sure = true; $('cancel').textContent = 'Discard changes'; say('You have changes that aren’t kept yet. Tap Done to keep them.'); return; } close(null); };
 $('cancel').onclick = leave; root.addEventListener('cancel', e => { e.preventDefault(); leave(); });
 $('done').onclick = async () => {
-  if (busy || !cur) return; if (!steps.length) return close(null); const d = cx.getImageData(0, 0, W, H).data; let any = false; for (let i = 3; i < d.length; i += 4) if (d[i] > 3) { any = true; break; } if (!any) return say('There’s nothing left in this layer. Undo, or cancel and use Remove instead.');
-  busy = true; tools(); const b = await new Promise(r => cur.toBlob(r, 'image/png')); if (!b) { busy = false; tools(); return say('This device ran out of room to keep that. Try again.'); } close(b);
+  if (busy || !cur) return; if (!steps.length && !trimmed) return close(null); const d = cx.getImageData(0, 0, W, H).data; let any = false; for (let i = 3; i < d.length; i += 4) if (d[i] > 3) { any = true; break; } if (!any) return say('There’s nothing left in this layer. Undo, or cancel and use Remove instead.');
+  busy = true; tools(); say('Keeping your changes…'); const b = await new Promise(r => cur.toBlob(r, 'image/png')); if (!b) { busy = false; tools(); return say('This device ran out of room to keep that. Try again.'); } close(b);
 };
 window.layerClean = ({ name, img: pic, under: u }) => new Promise(ok => {
-  const k = Math.min(1, Math.sqrt(self.layerRoom.canvas / (pic.naturalWidth * pic.naturalHeight))); open = ok; W = Math.floor(pic.naturalWidth * k); H = Math.floor(pic.naturalHeight * k); [cur, cx] = canvas(W, H, true); cx.drawImage(pic, 0, 0, W, H); let ox; [old, ox] = canvas(W, H); ox.drawImage(pic, 0, 0, W, H); under = u && { img: u.img, x: u.x * k, y: u.y * k, w: u.w * k, h: u.h * k }; tool = 'erase'; look = 'base'; stale = true; sure = false; $('cancel').textContent = 'Cancel'; $('title').textContent = name; root.showModal(); fit(); say(''); tools(); draw();
+  const k = Math.min(1, Math.sqrt(self.layerRoom.canvas / (pic.naturalWidth * pic.naturalHeight))); open = ok; W = Math.floor(pic.naturalWidth * k); H = Math.floor(pic.naturalHeight * k); [cur, cx] = canvas(W, H, true); cx.drawImage(pic, 0, 0, W, H); let ox; [old, ox] = canvas(W, H); ox.drawImage(pic, 0, 0, W, H); under = u && { img: u.img, x: u.x * k, y: u.y * k, w: u.w * k, h: u.h * k }; tool = 'erase'; look = 'base'; stale = true; sure = trimmed = false; $('cancel').textContent = 'Cancel'; $('title').textContent = name; root.showModal(); fit(); say(''); tools(); draw();
 });
 }

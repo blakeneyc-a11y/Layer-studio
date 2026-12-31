@@ -35,7 +35,7 @@ self.layerStudioHome = true;
   });
   // The app opens from its own saved copy, so a newer version waits until it is opened again. Offer it straight away instead.
   if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { const box = document.getElementById('update'); if (box) box.hidden = false; }, { once: true });
-  addEventListener('DOMContentLoaded', () => { document.getElementById('update-go').onclick = () => location.reload(); });
+  addEventListener('DOMContentLoaded', () => { document.getElementById('update-go').onclick = async () => { if (!window.layerLift?.waiting() || await window.layerStudio.ask('Updating clears the photos you’ve chosen but not cut out yet.', [['Update', true, true], ['Not now', null]])) location.reload(); }; });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') navigator.serviceWorker?.getRegistration().then(r => r && r.update()).catch(() => {}); });
   // Ask the browser not to clear the saved sets when space runs low.
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
