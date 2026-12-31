@@ -35,6 +35,7 @@ window.layerIcons = (() => {
     purse: ['Purse', 'M4 10.500h16c.8 0 1.300.6 1.200 1.400l-1 7.700c-.1.800-.7 1.400-1.500 1.400H5.300c-.8 0-1.400-.6-1.500-1.400l-1-7.700c-.1-.8.4-1.400 1.200-1.400zM6.200 10.500C6.200 5.200 8.600 2.500 12 2.500s5.800 2.700 5.800 8M3 12.500c1.700 2.400 4.500 3.600 7.500 3.700M21 12.500c-1.700 2.400-4.500 3.600-7.500 3.700M10.500 14.600h3v3.200h-3z'],
     bag: ['Bag', 'M5 9.500h14L20.500 20.500h-17zM8.500 12.500V7a3.500 3.500 0 0 1 7 0v5.500']
   };
+  const FIGURE = 'M9.700 3.900a2.300 2.300 0 1 0 4.600 0a2.300 2.300 0 1 0-4.600 0M9.200 8h5.600a2.600 2.600 0 0 1 2.600 2.600v4.900h-2.400V22H9v-6.500H6.600v-4.900A2.600 2.600 0 0 1 9.200 8zM12 17.500V22';
   const draw = d => { const n = 'http://www.w3.org/2000/svg', s = document.createElementNS(n, 'svg'), p = document.createElementNS(n, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ico'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; };
   // everyday names for each, singular. The last clothing word in a name wins, so a denim jacket is a jacket and a shirt dress is a dress
   const WORDS = {
@@ -83,5 +84,7 @@ window.layerIcons = (() => {
     return Object.keys(SET).filter(k => fits(SET[k][0]) || WORDS[k].split(',').some(fits));
   }
   const has = k => typeof k === 'string' && Object.hasOwn(SET, k);
-  return { keys: Object.keys(SET), has, guess, find, of: p => has(p.icon) ? p.icon : p.icon === 'none' ? null : guess(p.name), name: k => has(k) ? SET[k][0] : '', svg: k => has(k) ? draw(SET[k][1]) : null, fill: () => draw('M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500'), fit: () => draw('M19.500 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20') };
+  return { keys: Object.keys(SET), has, guess, find, of: p => has(p.icon) ? p.icon : p.icon === 'none' ? null : guess(p.name), name: k => has(k) ? SET[k][0] : '', svg: k => has(k) ? draw(SET[k][1]) : null, bare: () => draw(FIGURE),
+    dressed: () => { const s = draw(FIGURE), p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', 'M6.600 12.300v-1.700A2.600 2.600 0 0 1 9.200 8h5.600a2.600 2.600 0 0 1 2.600 2.600v1.700H15v1.900H9v-1.900zM9 15.700h6v4.800h-2.500V18h-1v2.500H9z'); p.setAttribute('fill', 'currentColor'); p.setAttribute('stroke', 'none'); s.append(p); return s; }, // the same figure in solid clothes
+    fill: () => draw('M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500'), fit: () => draw('M19.500 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20') };
 })();

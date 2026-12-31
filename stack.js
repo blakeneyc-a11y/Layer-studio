@@ -212,7 +212,7 @@ function pauses() { // one row for each layer that will play
     box.append(make('li', {}, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name }, ...(p === base ? [make('small', { className: 'soft', textContent: ends ? 'Loop or Back and forth only' : 'With every layer off' })] : [])), less, out, more)); }
 }
 function playBar() {
-  $('allFlip').textContent = lit() ? 'All off' : 'All on'; $('allFlip').disabled = !layers.length;
+  label($('allFlip'), lit() ? icons.bare() : icons.dressed(), lit() ? 'Undress: turn every layer off' : 'Dress: turn every layer on'); $('allFlip').disabled = !layers.length;
   const go = run && run.going; $('play').textContent = go ? 'Pause' : run ? (run.ended ? 'Play again' : 'Carry on') : 'Play'; $('playStop').textContent = run && run.ended ? 'Put layers back' : 'Stop'; $('play').disabled = !layers.length; $('playStop').hidden = !run; $('playNote').hidden = !run; $('playSecsOut').textContent = $('playSecs').value + ' s'; $('playSecs').setAttribute('aria-valuetext', `${$('playSecs').value} seconds`); document.body.classList.toggle('playing', !!go);
   if (!run) { const cast = due(), n = cast.length, rests = waits(cast) + (mode() === 'once' || !base ? 0 : base.wait || 0), t = n * $('playSecs').value + rests; $('playPlan').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${long(t)}${rests ? `, including ${long(rests)} of pauses` : ''}.`; return; }
   if (run.ended) { $('playNote').textContent = 'Finished.'; return; }
@@ -257,6 +257,7 @@ const bare = on => { document.body.classList.toggle('bare', on); (on ? $('bareOf
 /* ---------- controls ---------- */
 const words = () => { $('secs').setAttribute('aria-valuetext', `${$('secs').value} seconds`); $('secsOut').textContent = (+$('secs').value).toFixed(1).replace('.0', '') + ' s'; $('secsRow').hidden = !$('fade').checked; }; words();
 $('fade').onchange = $('secs').oninput = () => { words(); remember(); };
+label($('allOn'), icons.dressed(), 'Dress: turn every layer on'); label($('allOff'), icons.bare(), 'Undress: turn every layer off');
 $('allOn').onclick = () => layers.forEach(l => show(l, true)); $('allOff').onclick = () => layers.forEach(l => show(l, false));
 $('baseName').oninput = () => { base.name = $('baseName').value.trim() || 'Background'; touch(); };
 for (const [id, want] of [['fileFirst'], ['fileLayers'], ['fileBase', 'base']]) $(id).onchange = e => { const f = [...e.target.files]; e.target.value = ''; take(f, want); };

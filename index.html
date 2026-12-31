@@ -211,6 +211,7 @@ button.link,#stack button.link,#lift button.link{background:none;border-radius:4
 #stack #list .row{grid-template-columns:28px minmax(0,1fr) 40px 50px;min-height:54px}#stack .tap{min-height:52px;gap:12px}#stack .tap .ico{width:24px;height:24px;color:var(--soft)}#stack #list:not(.iconed) .slot0{display:none}.slot0{flex:none;width:24px;height:24px;display:block}
 #stack .row .edit{padding:0;min-width:40px;display:grid;place-items:center}#stack .row .edit .ico{width:20px;height:20px}
 #stack .side>details{background:var(--bg);border-radius:16px;padding:0 16px}#extras summary{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:17px;font-weight:620;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}#extras summary::-webkit-details-marker{display:none}#extras summary .ico{width:22px;height:22px;color:var(--soft);transition:transform .2s}#extras[open] summary .ico{transform:rotate(180deg)}#stack .side>#extras[open]{padding-bottom:16px}#extras>*+*{margin-top:8px}#stack #extras ol.base{border-top:0;margin-top:0}
+#stack .fig{width:48px;padding:0;display:grid;place-items:center}#stack .fig .ico{width:27px;height:27px}#stack .fig.big{display:none}.full #stack .fig.big{display:grid;width:44px;height:44px;padding:0}
 #stack .quiet button{background:none;color:var(--soft);padding:10px 4px;font-size:15px}
 #layer .look{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}#layer .look .thumb{width:100%;height:148px;border-radius:14px;padding:8px}#layer .look>div{display:grid;gap:8px}#layer .look button{min-height:44px;font-size:15px}
 #stack li.drag{border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
@@ -309,9 +310,9 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
 </div>
 <div class="work" id="work" hidden>
   <div class="hold"><div class="stage" id="stage"><div id="doll"></div>
-    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="playStop" hidden>Stop</button><button id="allFlip" class="big">All off</button><button id="bareOn" class="big" aria-label="Hide buttons">Hide</button><button id="full" aria-pressed="false">Full screen</button></div><button id="bareOff" class="vh">Show buttons</button><p class="small" id="bareHint" aria-hidden="true">Tap the picture to bring the buttons back</p><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small soft" id="playNote" role="status" hidden></p><p class="note small" id="note" role="status"></p></div>
+    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="playStop" hidden>Stop</button><button id="allFlip" class="big fig"></button><button id="bareOn" class="big" aria-label="Hide buttons">Hide</button><button id="full" aria-pressed="false">Full screen</button></div><button id="bareOff" class="vh">Show buttons</button><p class="small" id="bareHint" aria-hidden="true">Tap the picture to bring the buttons back</p><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small soft" id="playNote" role="status" hidden></p><p class="note small" id="note" role="status"></p></div>
   <div class="side">
-    <section><div class="head"><h2>Layers</h2><button id="allOn">All on</button><button id="allOff">All off</button></div>
+    <section><div class="head"><h2>Layers</h2><button id="allOn" class="fig"></button><button id="allOff" class="fig"></button></div>
       <ol id="list"></ol>
       <div class="bar"><label class="pick">Add from photos<input type="file" id="morePhotos" accept="image/*" multiple></label><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div></section>
     <details id="extras"><summary>More options<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
