@@ -402,6 +402,86 @@ function tidy(L, w, h) {
   return gone;
 }
 
+/* ---------- splitting one layer into its separate things ----------
+   1. The layer is shrunk and grouped into areas of like colour, which gives a first guess at the pieces.
+   2. What the person draws outranks the guess. Every pixel then goes to whichever piece can reach it most easily, where
+      crossing a colour edge is hard and spreading over like colour is easy.
+   3. The dividing line is found again at full size, and softened so neither piece is left with a jagged or tinted edge.
+      The lower piece carries on a little way underneath the upper one, so no gap opens up as one of them fades.
+   Piece 1 is in front. With every piece showing, the picture looks the same as before. */
+function labOf(r, g, b, o, i) { const f = v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }, R = f(r), G = f(g), B = f(b), h = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + .13793; const X = h((.4124 * R + .3576 * G + .1805 * B) / .9505), Y = h(.2126 * R + .7152 * G + .0722 * B), Z = h((.0193 * R + .1192 * G + .9505 * B) / 1.089); o[i] = (116 * Y - 16) * .7; o[i + 1] = 500 * (X - Y); o[i + 2] = 200 * (Y - Z); } // lightness counts for less, since folds and shading change it
+function splitOpen(px, w, h) {
+  const k = Math.min(1, 480 / Math.max(w, h)), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), N = W * H, C = new Float32Array(N * 3), on = new Uint8Array(N);
+  for (let y = 0; y < H; y++) { const y0 = Math.floor(y * h / H), y1 = Math.max(y0 + 1, Math.floor((y + 1) * h / H)); for (let x = 0; x < W; x++) { const x0 = Math.floor(x * w / W), x1 = Math.max(x0 + 1, Math.floor((x + 1) * w / W)); let r = 0, g = 0, b = 0, a = 0;
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const p = (j * w + i) * 4, q = px[p + 3]; r += px[p] * q; g += px[p + 1] * q; b += px[p + 2] * q; a += q; }
+    const i = y * W + x; if (a > 24 * (y1 - y0) * (x1 - x0)) { on[i] = 1; labOf(r / a, g / a, b / a, C, i * 3); } } }
+  const S = C.slice(); for (let it = 0; it < 2; it++) { const src = S.slice(); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!on[i]) continue; let n = 0, s0 = 0, s1 = 0, s2 = 0; // smooths grain, keeps edges
+    for (let j = -1; j <= 1; j++) for (let e = -1; e <= 1; e++) { const X = x + e, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const q = Y * W + X; if (!on[q]) continue; const d0 = src[q * 3] - src[i * 3], d1 = src[q * 3 + 1] - src[i * 3 + 1], d2 = src[q * 3 + 2] - src[i * 3 + 2], u = 1 / (1 + (d0 * d0 + d1 * d1 + d2 * d2) / 40); n += u; s0 += u * src[q * 3]; s1 += u * src[q * 3 + 1]; s2 += u * src[q * 3 + 2]; }
+    S[i * 3] = s0 / n; S[i * 3 + 1] = s1 / n; S[i * 3 + 2] = s2 / n; } }
+  const cut = { px, w, h, W, H, on, S, area: null, n: 1 }; guess(cut); return cut;
+}
+const gap = (S, a, b) => Math.hypot(S[a * 3] - S[b * 3], S[a * 3 + 1] - S[b * 3 + 1], S[a * 3 + 2] - S[b * 3 + 2]);
+function guess(cut) {
+  const { W, H, on, S } = cut, N = W * H, up = new Int32Array(N), size = new Int32Array(N).fill(1), slack = new Float32Array(N), K = 60; let seen = 0; for (let i = 0; i < N; i++) { up[i] = i; slack[i] = K; seen += on[i]; }
+  const find = i => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; }, buckets = Array.from({ length: 401 }, () => []);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!on[i]) continue; if (x + 1 < W && on[i + 1]) buckets[Math.min(400, gap(S, i, i + 1) * 4 | 0)].push(i, i + 1); if (y + 1 < H && on[i + W]) buckets[Math.min(400, gap(S, i, i + W) * 4 | 0)].push(i, i + W); }
+  for (let b = 0; b <= 400; b++) { const e = buckets[b], d = b / 4; for (let q = 0; q < e.length; q += 2) { const a = find(e[q]), c = find(e[q + 1]); if (a !== c && d <= Math.min(slack[a], slack[c])) { up[c] = a; size[a] += size[c]; slack[a] = d + K / size[a]; } } }
+  const id = new Map(), area = new Int32Array(N); let R = [null]; for (let i = 0; i < N; i++) if (on[i]) { const r = find(i); let k = id.get(r); if (!k) { id.set(r, k = R.length); R.push({ n: 0, s: [0, 0, 0], y: 0, to: k, near: new Map() }); } area[i] = k; const q = R[k]; q.n++; q.y += (i / W) | 0; for (let c = 0; c < 3; c++) q.s[c] += S[i * 3 + c]; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = area[i]; if (!a) continue; for (const q of [x + 1 < W ? i + 1 : i, y + 1 < H ? i + W : i]) { const b = area[q]; if (b && b !== a) { let t = R[a].near.get(b); if (!t) { t = [0, x, y, x, y]; R[a].near.set(b, t); R[b].near.set(a, t); } t[0]++; if (x < t[1]) t[1] = x; if (x > t[3]) t[3] = x; if (y > t[4]) t[4] = y; } } } // how much border two areas share, and the box it lies in
+  const live = new Set(R.keys()); live.delete(0); const far = (a, b) => Math.hypot(...a.s.map((v, c) => v / a.n - b.s[c] / b.n));
+  const join = (a, b) => { const A = R[a], B = R[b]; A.n += B.n; A.y += B.y; for (let c = 0; c < 3; c++) A.s[c] += B.s[c]; B.to = a; live.delete(b); for (const [q, v] of B.near) { if (q === a) continue; const o = A.near.get(q), t = o ? [o[0] + v[0], Math.min(o[1], v[1]), Math.min(o[2], v[2]), Math.max(o[3], v[3]), Math.max(o[4], v[4])] : v, Q = R[q]; A.near.set(q, t); Q.near.delete(b); Q.near.set(a, t); } A.near.delete(b); };
+  const absorb = lim => { const large = [...live].filter(q => R[q].n > lim * 1.5); for (const a of [...live].sort((p, q) => R[p].n - R[q].n)) { if (!live.has(a) || R[a].n >= lim) continue; let best = 0, v = Infinity; const all = [...R[a].near.values()].reduce((s, t) => s + t[0], 0); // small areas join the neighbour that surrounds them most and looks most alike
+    for (const [q, t] of R[a].near) { const d = far(R[a], R[q]) + 45 * (1 - t[0] / all); if (d < v) { v = d; best = q; } } for (const q of large) if (q !== a && live.has(q)) { const d = far(R[a], R[q]); if (d < 13 && d < v) { v = d; best = q; } } if (!best) { if (lim > seen * .02 && R[a].n > seen * .012) continue; for (const q of live) if (q !== a) { const d = far(R[a], R[q]); if (d < v) { v = d; best = q; } } } if (best) join(best, a); } };
+  const alike = most => { for (;;) { let v = Infinity, x = 0, y = 0; const L = [...live]; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const d = far(R[L[i]], R[L[j]]); if (d < v) { v = d; x = L[i]; y = L[j]; } } if (L.length < 2 || (v > 15 && L.length <= most)) break; R[x].n >= R[y].n ? join(x, y) : join(y, x); } };
+  absorb(seen * .002); absorb(seen * .006); if (live.size < 400) alike(1e9);
+  for (let more = true; more;) { more = false; for (const a of live) { let hit = 0; for (const [q, t] of R[a].near) if (t[0] > 2.1 * (t[3] - t[1] + t[4] - t[2] + 2)) { hit = q; break; } if (hit) { R[a].n >= R[hit].n ? join(a, hit) : join(hit, a); more = true; break; } } } // stripes and checks: areas that share far more border than two plain neighbours could are one thing
+  absorb(seen * .035); alike(5);
+  const order = [...live].sort((a, b) => R[a].y / R[a].n - R[b].y / R[b].n), num = new Map(order.map((r, i) => [r, i + 1])), root = k => { while (R[k].to !== k) k = R[k].to; return k; }, out = new Uint8Array(N); for (let i = 0; i < N; i++) if (area[i]) out[i] = num.get(root(area[i])); cut.area = out; cut.n = Math.max(1, order.length);
+}
+function spread(W, H, on, seed, step, extra) { // cheapest-first from every seed at once
+  const N = W * H, D = new Int32Array(N).fill(0x7fffffff), lab = new Uint8Array(N), done = new Uint8Array(N), M = 512, Q = Array.from({ length: M }, () => []); let left = 0; for (let i = 0; i < N; i++) if (seed[i]) { D[i] = 0; lab[i] = seed[i]; Q[0].push(i); left++; }
+  for (let d = 0; left > 0; d++) { const q = Q[d % M]; for (let u = 0; u < q.length; u++) { const i = q[u]; left--; if (done[i] || D[i] !== d) continue; done[i] = 1; const x = i % W, y = (i / W) | 0;
+    for (let j = -1; j <= 1; j++) for (let e = -1; e <= 1; e++) { if (!j && !e) continue; const X = x + e, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const p = Y * W + X; if (done[p] || on[p] === 2) continue; const c = d + Math.min(M - 1, ((j && e ? 3 : 2) * (on[p] && on[i] ? step(i, p) : 40) + (extra && on[p] ? extra(p, lab[i]) : 0)) | 0 || 1); if (c < D[p]) { D[p] = c; lab[p] = lab[i]; Q[c % M].push(p); left++; } } } Q[d % M] = []; }
+  return lab;
+}
+function splitLabel(cut, marks, auto) { // marks: 0, or the piece someone drew there
+  const { W, H, on, S, area } = cut, N = W * H, seed = new Uint8Array(N), use = auto && cut.n > 1; let any = false;
+  if (use) { const said = new Map(); // what was drawn, area by area
+    for (let i = 0; i < N; i++) if (marks[i] && on[i] && marks[i] !== area[i]) { let q = said.get(area[i]); if (!q) said.set(area[i], q = [0, 0, 0, 0]); q[0]++; for (let c = 0; c < 3; c++) q[c + 1] += S[i * 3 + c]; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = area[i]; if (!a) continue; if ((x + 2 < W && area[i + 2] && area[i + 2] !== a) || (x > 1 && area[i - 2] && area[i - 2] !== a) || (y + 2 < H && area[i + 2 * W] && area[i + 2 * W] !== a) || (y > 1 && area[i - 2 * W] && area[i - 2 * W] !== a)) continue;
+      const q = said.get(a); if (q && Math.hypot(S[i * 3] - q[1] / q[0], S[i * 3 + 1] - q[2] / q[0], S[i * 3 + 2] - q[3] / q[0]) < 24) continue; seed[i] = a; any = true; } } // like what was drawn over: it goes with the drawing
+  for (let i = 0; i < N; i++) if (marks[i] && on[i]) { seed[i] = marks[i]; any = true; }
+  if (!any) return on.slice();
+  const pal = []; for (let i = 0; i < N; i += 3) { const l = seed[i]; if (!l || !on[i]) continue; const P = pal[l] || (pal[l] = []); let hit = null; for (const q of P) if (Math.hypot(S[i * 3] - q[0], S[i * 3 + 1] - q[1], S[i * 3 + 2] - q[2]) < 9) { hit = q; break; } if (hit) hit[3]++; else if (P.length < 24) P.push([S[i * 3], S[i * 3 + 1], S[i * 3 + 2], 1]); }
+  for (let l = 0; l < pal.length; l++) if (pal[l]) { const t = pal[l].reduce((s, q) => s + q[3], 0); pal[l] = pal[l].filter(q => q[3] > t * .02 || pal[l].length < 3); }
+  const lab = spread(W, H, on, seed, (i, p) => { const d = gap(S, i, p) / 3; return 1 + Math.min(60, d * d); }, (p, l) => { let v = 1e9; for (const q of pal[l] || []) { const d = Math.hypot(S[p * 3] - q[0], S[p * 3 + 1] - q[1], S[p * 3 + 2] - q[2]); if (d < v) v = d; } return v > 1e8 ? 0 : Math.min(30, (v / 9) * (v / 9) * 3); });
+  for (let i = 0; i < N; i++) if (!on[i]) lab[i] = 0; return lab;
+}
+function splitCut(cut, small) {
+  const { px, w, h, W, H } = cut, N = w * h, z = Math.max(1, Math.max(w, h) / 1500), k = W / w, full = new Uint8Array(N), near = spread(W, H, new Uint8Array(W * H).fill(1), small, () => 1); // every place belongs to its closest piece, so nothing faint is dropped
+  for (let y = 0; y < h; y++) { const Y = Math.min(H - 1, (y + .5) * H / h | 0); for (let x = 0; x < w; x++) full[y * w + x] = near[Y * W + Math.min(W - 1, (x + .5) * W / w | 0)]; }
+  if (k < 1) { // find the line again at full size, only close to where it was
+    const r = Math.ceil(1.6 / k), on = new Uint8Array(N).fill(2), seed = new Uint8Array(N); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, a = full[i]; if ((x + 1 < w && full[i + 1] !== a) || (y + 1 < h && full[i + w] !== a)) for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++) on.fill(1, j * w + Math.max(0, x - r), j * w + Math.min(w, x + r + 1)); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (on[i] === 1 && ((x + 1 < w && on[i + 1] === 2) || (x && on[i - 1] === 2) || (y + 1 < h && on[i + w] === 2) || (y && on[i - w] === 2) || !x || !y || x === w - 1 || y === h - 1)) seed[i] = full[i]; }
+    const got = spread(w, h, on, seed, (i, p) => { i *= 4; p *= 4; const d = Math.max(Math.abs(px[i] - px[p]), Math.abs(px[i + 1] - px[p + 1]), Math.abs(px[i + 2] - px[p + 2])) / 8; return 1 + Math.min(40, d * d); }); for (let i = 0; i < N; i++) if (got[i]) full[i] = got[i]; }
+  const r = Math.max(1, Math.round(1.5 * z)), E = r + Math.max(2, Math.round(2.5 * z)), n = Math.max(...new Set(small)), alpha = i => px[i * 4 + 3], line = []; // how far each pixel is from another piece, up to E
+  const dist = new Uint8Array(N).fill(255), other = new Uint8Array(N); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, a = full[i]; if (alpha(i) < 250) continue; for (const p of [x + 1 < w ? i + 1 : i, x ? i - 1 : i, y + 1 < h ? i + w : i, y ? i - w : i]) if (full[p] !== a && alpha(p) >= 250) { dist[i] = 1; other[i] = full[p]; line.push(i); break; } }
+  const zone = line.slice(); for (let u = 0; u < zone.length; u++) { const i = zone[u], d = dist[i]; if (d >= E) continue; const x = i % w, y = (i / w) | 0; for (const p of [x + 1 < w ? i + 1 : i, x ? i - 1 : i, y + 1 < h ? i + w : i, y ? i - w : i]) if (dist[p] === 255 && full[p] === full[i] && alpha(p) >= 250) { dist[p] = d + 1; other[p] = other[i]; zone.push(p); } }
+  const colour = Array.from({ length: n + 1 }, () => new Map()); // each piece's own clean colour, carried across the line
+  for (let l = 1; l <= n; l++) { const m = colour[l], q = []; for (const i of zone) if (full[i] === l && dist[i] === r + 1) { m.set(i, i * 4); q.push(i); } if (!q.length) for (const i of zone) if (full[i] === l) { m.set(i, i * 4); q.push(i); }
+    for (let u = 0; u < q.length; u++) { const i = q[u], x = i % w, y = (i / w) | 0; for (const p of [x + 1 < w ? i + 1 : i, x ? i - 1 : i, y + 1 < h ? i + w : i, y ? i - w : i]) if (dist[p] !== 255 && !m.has(p) && (full[p] !== l || dist[p] <= r)) { m.set(p, m.get(i)); q.push(p); } } }
+  const box = Array.from({ length: n + 1 }, () => [w, h, -1, -1]), grow = (l, x, y) => { const b = box[l]; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (alpha(i)) grow(full[i], x, y); }
+  const out = []; for (let l = 1; l <= n; l++) { const b = box[l]; if (b[2] < 0) { out.push(null); continue; } const x0 = Math.max(0, b[0] - E - 2), y0 = Math.max(0, b[1] - E - 2), x1 = Math.min(w, b[2] + E + 3), y1 = Math.min(h, b[3] + E + 3); out.push({ n: l, x: x0, y: y0, w: x1 - x0, h: y1 - y0, px: new Uint8ClampedArray((x1 - x0) * (y1 - y0) * 4) }); }
+  const set = (l, i, c0, c1, c2, a) => { const o = out[l - 1]; if (!o) return; const x = i % w - o.x, y = ((i / w) | 0) - o.y; if (x < 0 || y < 0 || x >= o.w || y >= o.h) return; const p = (y * o.w + x) * 4; o.px[p] = c0; o.px[p + 1] = c1; o.px[p + 2] = c2; o.px[p + 3] = a; };
+  for (let i = 0; i < N; i++) if (alpha(i)) set(full[i], i, px[i * 4], px[i * 4 + 1], px[i * 4 + 2], alpha(i));
+  for (const i of zone) { const a = full[i], b = other[i], f = Math.min(a, b), g = Math.max(a, b), p = i * 4, F = colour[f].get(i), B = colour[g].get(i); if (B === undefined || (F === undefined && dist[i] <= r)) continue; let t = a === f ? 1 : 0;
+    if (dist[i] <= r) { let dd = 0, dc = 0; for (let c = 0; c < 3; c++) { const v = px[F + c] - px[B + c]; dd += v * v; dc += v * (px[p + c] - px[B + c]); } if (dd > 900) { t = clamp(dc / dd, 0, 1); t = t < .06 ? 0 : t > .94 ? 1 : t; } }
+    if (t > 0 && t < 1) { const T = Math.round(t * 255), u = T / 255, c = [0, 1, 2].map(q => clamp((px[p + q] - (1 - u) * px[B + q]) / u, 0, 255)); let off = 0; for (let q = 0; q < 3; q++) off = Math.max(off, Math.abs(u * c[q] + (1 - u) * px[B + q] - px[p + q])); if (off > 3) t = a === f ? 1 : 0; else { set(f, i, c[0], c[1], c[2], T); set(g, i, px[B], px[B + 1], px[B + 2], 255); continue; } }
+    if (t === 0) { set(f, i, 0, 0, 0, 0); set(g, i, px[p], px[p + 1], px[p + 2], 255); } else { set(f, i, px[p], px[p + 1], px[p + 2], alpha(i)); if (alpha(i) === 255) { const d = a === f ? dist[i] : 1; set(g, i, px[B], px[B + 1], px[B + 2], d >= E ? 90 : d === E - 1 ? 180 : 255); } else if (a === g) set(g, i, 0, 0, 0, 0); } }
+  return out.filter(Boolean);
+}
+
 /* stack the layer on base exactly as an editor would (8-bit), compare with src */
 function verify(src, base, layer, w, h) {
   const N = w * h, H = new Float64Array(256), Hin = new Float64Array(256), Hb = new Float64Array(256); let n = 0;
@@ -590,13 +670,16 @@ function psd(base, layer, w, h) {                  // two layers, full canvas: b
   return new Blob(parts, { type: 'image/vnd.adobe.photoshop' });
 }
 
-if (module) module.exports = { tidy, detect, compose, verify, blockNoise, components, distance, windows, localMovement, align, resample, exposure, analyse, finish, png, psd };
+if (module) module.exports = { splitOpen, splitLabel, splitCut, tidy, detect, compose, verify, blockNoise, components, distance, windows, localMovement, align, resample, exposure, analyse, finish, png, psd };
 else {
-  let job = null, last = null, pics = null;
+  let job = null, last = null, pics = null, cut = null;
   self.onmessage = async ({ data: m }) => {
     const say = (t, x, tr) => self.postMessage({ t, id: m.id, ...x }, tr || []);
     try {
       if (m.t === 'tidy') { const L = new Uint8ClampedArray(m.px), gone = tidy(L, m.w, m.h); return say('tidy', { px: L.buffer, gone }, [L.buffer]); }
+      if (m.t === 'splitOpen') { cut = splitOpen(new Uint8ClampedArray(m.px), m.w, m.h); return say('splitOpen', { W: cut.W, H: cut.H, n: cut.n, on: cut.on.slice().buffer }); }
+      if (m.t === 'splitLabel') { cut.lab = splitLabel(cut, new Uint8Array(m.marks), m.auto); return say('splitLabel', { lab: cut.lab.slice().buffer }); }
+      if (m.t === 'splitCut') { const parts = []; for (const p of splitCut(cut, cut.lab)) { parts.push({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, blob: await png(p.px, p.w, p.h, true) }); p.px = null; } return say('splitCut', { parts }); }
       if (m.t === 'load') pics = { src: new Uint8ClampedArray(m.src), sw: m.sw, sh: m.sh, base: new Uint8ClampedArray(m.base), w: m.w, h: m.h };
       if (m.t === 'swap') pics = { src: pics.base, sw: pics.w, sh: pics.h, base: pics.src, w: pics.sw, h: pics.sh };
       const fresh = m.t === 'load' || m.t === 'detect' || m.t === 'swap';

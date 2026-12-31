@@ -154,17 +154,20 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 #stack .name{width:100%;font:500 16px/1.3 Archivo,system-ui,sans-serif;color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:9px 6px;text-overflow:ellipsis}
 #stack .name:hover,#stack .name:focus{border-color:var(--line);background:var(--tray)}
 #stack .note{margin:8px 0 0;max-width:none}#stack .note:empty{margin:0}.full #stack #note{display:none}
-#clean{border:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:hidden}
-#clean[open]{display:flex;flex-direction:column}
-#clean .top{display:flex;align-items:center;gap:10px;padding:8px 12px}#clean .top b{flex:1;text-align:center;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#clean .stage{position:relative;flex:1;min-height:0;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px}
-#clean canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#clean #clean-zfit{position:absolute;right:8px;bottom:8px}
-#clean .under{display:grid;gap:8px;padding:10px 12px max(12px,env(safe-area-inset-bottom,0px));width:100%;max-width:640px;margin:0 auto}
-#clean .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}#clean .seg button{border:0;border-radius:0;padding:8px 2px;font-size:clamp(13.5px,3.9vw,15px)}#clean .seg button+button{border-left:1px solid var(--line)}#clean .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#clean .rng{display:flex;align-items:center;gap:12px}#clean .rng input{flex:1;height:36px;margin:0;accent-color:var(--film)}
-#clean .go{display:flex;gap:8px}#clean .go .main{flex:1}@media(max-height:520px) and (min-width:560px){#clean[open]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 330px}#clean .stage{grid-area:1/1/3/2}#clean .top{grid-area:1/2}#clean .under{grid-area:2/2;overflow-y:auto;align-content:start}#clean .seg button{font-size:14px}}
-#clean #clean-note{margin:0;min-height:2.9em;max-width:none}
+.wide-edit{border:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:hidden}
+.wide-edit[open]{display:flex;flex-direction:column}
+.wide-edit .top{display:flex;align-items:center;gap:10px;padding:8px 12px}.wide-edit .top b{flex:1;text-align:center;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wide-edit .stage{position:relative;flex:1;min-height:0;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px}
+.wide-edit canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.wide-edit .stage button{position:absolute;right:8px;bottom:8px}
+.wide-edit .under{display:grid;gap:8px;padding:10px 12px max(12px,env(safe-area-inset-bottom,0px));width:100%;max-width:640px;margin:0 auto}
+.wide-edit .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}.wide-edit .seg button{border:0;border-radius:0;padding:8px 2px;font-size:clamp(13.5px,3.9vw,15px)}.wide-edit .seg button+button{border-left:1px solid var(--line)}.wide-edit .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.wide-edit .rng{display:flex;align-items:center;gap:12px}.wide-edit .rng input{flex:1;height:36px;margin:0;accent-color:var(--film)}
+.wide-edit .go{display:flex;gap:8px}.wide-edit .go .main{flex:1}@media(max-height:520px) and (min-width:560px){.wide-edit[open]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 330px}.wide-edit .stage{grid-area:1/1/3/2}.wide-edit .top{grid-area:1/2}.wide-edit .under{grid-area:2/2;overflow-y:auto;align-content:start}.wide-edit .seg button{font-size:14px}}
+#clean-note,#split-note{margin:0;min-height:2.9em;max-width:none}
+#split .pieces{display:flex;gap:8px;overflow-x:auto;padding:3px;margin:-3px}#split .pieces button{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;max-width:60vw}#split .pieces i{width:14px;height:14px;border-radius:50%;flex:none}#split .pieces [aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:650}
+#split .pair{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}#split .go button{flex:1}#split .rng .field{height:44px}
+h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;padding:0;max-height:min(210px,32svh);overflow-y:auto}#playWaits li{display:grid;grid-template-columns:34px minmax(0,1fr) 44px 40px 44px;align-items:center;gap:8px;padding:4px 0}#playWaits li+li{border-top:1px solid var(--line)}#playWaits span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#playWaits output{text-align:center;color:var(--soft)}#playWaits output.set{color:var(--ink);font-weight:650}#playWaits button{padding:0;font-size:20px}#playWaits .thumb{width:34px;height:38px;object-fit:contain;border-radius:5px;background:repeating-conic-gradient(#dedada 0 25%,#fff 0 50%) 0 0/12px 12px}
 @media(orientation:landscape) and (max-height:520px) and (max-width:859px){main{padding-top:8px}#stack .work{grid-template-columns:minmax(0,1fr) minmax(290px,46%);gap:14px;align-items:start}#stack .stage{height:calc(100svh - 74px);min-height:0}#stack .hold{top:0}}
 [data-tab=stack] #install,.has[data-tab=lift] #install{display:none}
 #stack .tl{flex-wrap:wrap;justify-content:flex-end;left:8px;pointer-events:none}#stack .tl button{pointer-events:auto}
@@ -258,7 +261,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 </div></div>
 <div id="sets" role="tabpanel" aria-labelledby="tab-sets" hidden><p class="soft" id="setsLead"></p><ul class="shelf" id="shelf"></ul><div style="display:flex;flex-wrap:wrap;gap:8px"><button id="setsNew">New set</button></div><p class="small soft" id="setsWhere" style="margin-top:14px"></p></div>
 </main>
-<dialog id="clean" aria-labelledby="clean-title">
+<dialog id="clean" class="wide-edit" aria-labelledby="clean-title">
 <div class="top"><button id="clean-cancel">Cancel</button><b id="clean-title"></b><button class="main" id="clean-done">Done</button></div>
 <div class="stage"><canvas id="clean-view" aria-label="The layer you are cleaning"></canvas><button id="clean-zfit">Fit</button></div>
 <div class="under"><p class="small soft" id="clean-note" role="status"></p>
@@ -266,20 +269,30 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 <label class="rng small" id="clean-sizeRow">Brush size<input type="range" id="clean-size" min="6" max="120" value="32"></label>
 <div class="seg" id="clean-views" role="group" aria-label="View"><button data-v="base">On background</button><button data-v="alone">Alone</button><button data-v="traces">Leftovers</button></div>
 <div class="go"><button class="main" id="clean-auto">Clean it for me</button><button id="clean-undo">Undo</button><button id="clean-redo">Redo</button></div></div></dialog>
+<dialog id="split" class="wide-edit" aria-labelledby="split-title">
+<div class="top"><button id="split-cancel">Cancel</button><b id="split-title"></b><button class="main" id="split-done">Split</button></div>
+<div class="stage"><canvas id="split-view" aria-label="The layer you are splitting"></canvas><button id="split-zfit">Fit</button></div>
+<div class="under"><p class="small soft" id="split-note" role="status"></p>
+<div class="pieces" id="split-pieces" role="group" aria-label="Pieces"></div>
+<label class="rng small">Name<input class="field" id="split-name" autocomplete="off" maxlength="80" enterkeyhint="done"></label>
+<div class="pair"><div class="seg" id="split-tools" role="group" aria-label="Tool"><button data-t="draw">Draw</button><button data-t="move">Pan</button></div><div class="seg" id="split-views" role="group" aria-label="View"><button data-v="all">Colours</button><button data-v="one">Piece only</button></div></div>
+<div class="go"><button id="split-undo">Undo</button><button id="split-scratch" hidden>Start from scratch</button></div></div></dialog>
 <dialog id="playBox" class="sheet" aria-labelledby="playTitle"><div class="head"><h2 id="playTitle">Play</h2><button id="playCancel">Cancel</button></div>
 <p class="small soft" id="playPlan" style="margin:0"></p>
 <label class="rng"><span class="small">Time for each layer <output id="playSecsOut"></output></span><input type="range" id="playSecs" aria-label="Time for each layer" min="1" max="60" step="1" value="10"></label>
 <div class="seg" id="playMode" role="group" aria-label="When it reaches the end"><button data-m="once" aria-pressed="true">Once</button><button data-m="loop" aria-pressed="false">Loop</button><button data-m="back" aria-pressed="false">Back and forth</button></div>
+<div><h3 id="waitsTitle">Pause on a layer</h3><p class="small soft" style="margin:0">Hold there before it fades.</p></div><ul id="playWaits" aria-labelledby="waitsTitle"></ul>
 <button class="main" id="play2" autofocus>Start</button></dialog>
 <dialog id="layer" class="sheet" aria-labelledby="layerTitle"><h2 id="layerTitle" class="vh">Edit layer</h2>
 <div class="head"><img class="thumb" id="layerThumb" alt=""><input class="field" id="layerName" aria-label="Layer name" autocomplete="off" maxlength="80" enterkeyhint="done"><button class="main" id="layerDone" autofocus>Done</button></div>
-<div class="bar two"><button id="layerClean"><b>Clean up</b></button><button id="layerCut">Redo cut-out</button></div><p class="small soft" id="layerCutWhy" style="margin:-4px 0 0">Redo needs the original photos, and those aren’t kept once you close the app or open a saved set.</p>
+<div class="bar two"><button id="layerClean">Clean up</button><button id="layerSplit">Split</button><button id="layerCut">Redo cut-out</button></div><p class="small soft" id="layerCutWhy" style="margin:-4px 0 0">Redo needs the original photos, and those aren’t kept once you close the app or open a saved set.</p>
 <div class="see"><label class="sw"><input type="checkbox" role="switch" id="layerShow"><span>Show</span></label><label class="rng"><span class="small">Opacity <output id="layerOpOut"></output></span><input type="range" id="layerOp" aria-label="Opacity" min="0" max="100"></label></div>
 <div class="bar"><button id="layerUp">Bring forward</button><button id="layerDown">Send back</button><button id="layerDel">Remove</button></div></dialog>
 <dialog id="ask"><p id="askText" style="margin:0"></p><div class="bar" id="askBar"></div></dialog>
 <script src="home.js"></script>
 <script src="core.js"></script>
 <script src="clean.js"></script>
+<script src="split.js"></script>
 <script src="stack.js"></script>
 <script src="lift.js"></script>
 </body></html>
