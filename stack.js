@@ -177,7 +177,7 @@ stage.addEventListener('pointermove', e => { const q = ptr.get(e.pointerId); if 
 for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => { ptr.delete(e.pointerId); pinch = null; });
 stage.addEventListener('wheel', e => { if (!base || !(e.ctrlKey || e.metaKey || cam.s > cam.fit * 1.01)) return; e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -60, 60) / 200), ...at(e)); }, { passive: false });
 stage.addEventListener('dblclick', e => { if (!e.target.closest('button')) cam.s > cam.fit * 1.01 ? fit() : zoom(2.5, ...at(e)); });
-$('zfit').onclick = fit; const full = on => { document.body.classList.toggle('full', on); document.body.style.overflow = on ? 'hidden' : ''; document.querySelector('header').inert = document.querySelector('#stack .side').inert = on; $('full').setAttribute('aria-pressed', on); $('full').textContent = on ? 'Close' : 'Full screen'; fit(); }; $('full').onclick = () => full(!document.body.classList.contains('full'));
+$('zfit').onclick = fit; const full = on => { document.body.classList.remove('bare'); document.body.classList.toggle('full', on); document.body.style.overflow = on ? 'hidden' : ''; document.querySelector('header').inert = document.querySelector('#stack .side').inert = on; $('full').setAttribute('aria-pressed', on); $('full').textContent = on ? 'Close' : 'Full screen'; fit(); }; $('full').onclick = () => full(!document.body.classList.contains('full'));
 const ro = new ResizeObserver(fit); ro.observe(stage);
 
 /* ---------- playing: layers come off one after another, front first ----------
@@ -190,6 +190,7 @@ const usePlay = q => { $('playSecs').value = q && q.secs || 10; setMode(q && ['o
 const level = p => { const i = run ? run.cast.indexOf(p) : -1; if (i < 0) return p.on ? p.op : 0; return p.op * (run.fill == null ? Math.min(1, Math.max(0, 1 - (run.pos - i))) : run.fill); };
 function lights() { for (const p of layers) { const v = level(p), on = v > 0; p.el.style.opacity = v; if (p.box && p.box.checked !== on) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); } }
 // A pause belongs to a layer: it holds there, fully showing, before it fades out, and again once it has come back.
+const lit = () => layers.some(l => level(l) > 0); // anything showing just now
 const waits = cast => cast.reduce((s, l) => s + (l.wait || 0), 0), long = t => t < 60 ? `${t} s` : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`, due = () => { const on = layers.filter(l => l.on); return on.length ? on : layers; };
 function pauses() { // one row for each layer that will play
   const box = $('playWaits'); box.textContent = ''; for (const p of due()) { const out = make('output', { textContent: `${p.wait || 0} s` }), less = make('button', { textContent: '−' }), more = make('button', { textContent: '+' }); less.setAttribute('aria-label', `Shorter pause on ${p.name}`); more.setAttribute('aria-label', `Longer pause on ${p.name}`);
@@ -197,6 +198,7 @@ function pauses() { // one row for each layer that will play
     box.append(make('li', {}, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name }), less, out, more)); }
 }
 function playBar() {
+  $('allFlip').textContent = lit() ? 'All off' : 'All on'; $('allFlip').disabled = !layers.length;
   const go = run && run.going; $('play').textContent = go ? 'Pause' : run ? (run.ended ? 'Play again' : 'Carry on') : 'Play'; $('playStop').textContent = run && run.ended ? 'Put layers back' : 'Stop'; $('play').disabled = !layers.length; $('playStop').hidden = !run; $('playNote').hidden = !run; $('playSecsOut').textContent = $('playSecs').value + ' s'; $('playSecs').setAttribute('aria-valuetext', `${$('playSecs').value} seconds`); document.body.classList.toggle('playing', !!go);
   if (!run) { const cast = due(), n = cast.length, rests = waits(cast), t = n * $('playSecs').value + rests; $('playPlan').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${long(t)}${rests ? `, including ${long(rests)} of pauses` : ''}.`; return; }
   if (run.ended) { $('playNote').textContent = 'Finished.'; return; }
@@ -230,6 +232,13 @@ function calm() { clearTimeout(rest); document.body.classList.remove('quiet'); i
 $('play').onclick = () => { if (run) return run.going ? pause() : play(); if (!layers.length || busy) return; pauses(); playBar(); $('playBox').showModal(); $('playBox').scrollTop = 0; }; $('play2').onclick = () => { $('playBox').close(); note(''); play(); }; $('playStop').onclick = halt; $('playCancel').onclick = () => $('playBox').close(); $('playBox').onclick = e => { if (e.target === $('playBox')) $('playBox').close(); };
 $('playMode').onclick = e => { const m = e.target.dataset.m; if (m) { setMode(m); playBar(); touch(); } }; $('playSecs').oninput = () => { playBar(); touch(); };
 stage.addEventListener('pointerdown', calm, true); stage.addEventListener('pointermove', calm, true); stage.addEventListener('focusin', calm); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run && run.going) stayAwake(); });
+
+/* full screen: everything on or off in one go, and a clean view with no buttons until the picture is tapped */
+$('allFlip').onclick = () => { const on = !lit(); settle(); layers.forEach(l => show(l, on)); };
+const bare = on => { document.body.classList.toggle('bare', on); (on ? $('bareOff') : $('bareOn')).focus({ preventScroll: true }); }; $('bareOn').onclick = () => bare(true); $('bareOff').onclick = () => bare(false);
+{ let from = null; const isBare = () => document.body.classList.contains('bare'); // a tap, not a drag or a pinch
+  stage.addEventListener('pointerdown', e => { from = isBare() && !from && e.isPrimary ? [e.clientX, e.clientY] : null; }); stage.addEventListener('pointermove', e => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) from = null; }); stage.addEventListener('pointercancel', () => { from = null; }); stage.addEventListener('pointerup', () => { if (from) { from = null; calm(); bare(false); } });
+  document.addEventListener('keydown', e => { if (isBare() && ['Tab', 'Enter', ' '].includes(e.key)) { e.preventDefault(); bare(false); } }); }
 
 /* ---------- controls ---------- */
 const words = () => { $('secs').setAttribute('aria-valuetext', `${$('secs').value} seconds`); $('secsOut').textContent = (+$('secs').value).toFixed(1).replace('.0', '') + ' s'; $('secsRow').hidden = !$('fade').checked; }; words();

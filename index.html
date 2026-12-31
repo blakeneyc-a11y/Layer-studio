@@ -141,6 +141,8 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 .sheet .rng{display:block}.sheet input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
 @media(min-width:860px){.sheet{margin:auto 24px auto auto}}
 .sheet .seg{display:grid;grid-template-columns:1fr 1fr 1.6fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sheet .seg button{border:0;border-radius:0;padding:8px 4px;font-size:15px}.sheet .seg button+button{border-left:1px solid var(--line)}.sheet .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#stack .big,#stack #bareOff,#stack #bareHint{display:none}.full #stack .big,.full.bare #stack #bareOff{display:block}
+.full.bare #stack .chips,.full.bare #stack .tl{visibility:hidden}.full.bare #stack #bareHint{display:block;position:absolute;left:50%;bottom:max(28px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);margin:0;padding:9px 14px;border-radius:20px;background:rgba(20,18,18,.82);color:#fff;text-align:center;pointer-events:none;animation:gone 3s forwards}@keyframes gone{0%,75%{opacity:1}to{opacity:0}}
 .full #stack .chips,.full #stack .tl{transition:opacity .4s}.full.quiet #stack .chips,.full.quiet #stack .tl{opacity:0;pointer-events:none}
 #stack input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
 #stack .rng{display:block}
@@ -247,7 +249,7 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 </div>
 <div class="work" id="work" hidden>
   <div class="hold"><div class="stage" id="stage"><div id="doll"></div>
-    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="playStop" hidden>Stop</button><button id="full" aria-pressed="false">Full screen</button></div><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small soft" id="playNote" role="status" hidden></p><p class="note small" id="note" role="status"></p></div>
+    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="playStop" hidden>Stop</button><button id="allFlip" class="big">All off</button><button id="bareOn" class="big">Hide buttons</button><button id="full" aria-pressed="false">Full screen</button></div><button id="bareOff" class="vh">Show buttons</button><p class="small" id="bareHint" aria-hidden="true">Tap the picture to bring the buttons back</p><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small soft" id="playNote" role="status" hidden></p><p class="note small" id="note" role="status"></p></div>
   <div class="side">
     <section><div class="head"><h2>Layers</h2><button id="allOn">All on</button><button id="allOff">All off</button></div>
       <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder, or slide a layer left to delete it.</p>
