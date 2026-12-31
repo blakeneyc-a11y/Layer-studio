@@ -2,11 +2,9 @@
 
 A picture layer tool that runs in the browser and installs to a phone's home screen.
 
-- **Lift:** give it a plain picture and any number of near-identical ones with something added. It compares them and takes off each addition as a see-through layer, leaving behind cast shadows, smudges and stray specks.
-- **Stack:** set a base picture, add as many layers as you like, name them, reorder them, and switch or fade each one.
-- **Play:** take the layers off one after another, each over the time you set, once, on a loop, or back and forth.
-- **Clean up:** open any layer in Stack and tap Clean up to erase parts, bring them back, tap off a stray bit, or clean the whole layer automatically.
-- **Sets:** save a base with its layers, names, order and settings, and open it again later.
+- **Photos:** give it a plain photo and the same shot with things added. It compares them and turns each added thing into a see-through layer, leaving out shadows, smudges and stray specks. Add more to the layers you have open at any time.
+- **Layers:** see everything stacked on the background. Tap a layer to rename it, clean it up, redo its cut-out, change its opacity or order, or remove it. Play fades layers off one after another: once, on a loop, or back and forth.
+- **Saved:** keep a background with its layers, names, order and settings as a set, and open it again later.
 
 Pictures and sets stay on the device. The page has no server, and its security policy blocks it from sending anything to another site.
 
@@ -20,6 +18,6 @@ Sets live inside that home-screen app, so deleting the app deletes them.
 
 ## Files
 
-`index.html` is the page, `core.js` does the comparison and masking, `lift.js` runs the Lift tab, `stack.js` runs Stack and Sets, `clean.js` is the layer clean-up screen, `home.js` handles saving files on a phone or computer, and `sw.js` keeps the app available offline. There is no build step.
+`index.html` is the page, `core.js` does the comparison and masking, `lift.js` runs Photos, `stack.js` runs Layers and Saved, `clean.js` is the layer clean-up screen, `home.js` handles saving files on a phone or computer, and `sw.js` keeps the app available offline. There is no build step.
 
 The Archivo font is under the SIL Open Font License (see `archivo-license.txt`).

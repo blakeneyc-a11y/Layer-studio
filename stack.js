@@ -17,7 +17,7 @@ async function store(name, fn, mode = 'readwrite', again = true) { // a phone ca
 let locks = 0, held = null; const main = document.querySelector('main');
 async function alone(fn) { if (!locks++) { held = document.activeElement; main.inert = true; } try { return await fn(); } finally { if (!--locks) { main.inert = false; if (held && held.isConnected && document.activeElement === document.body && !document.querySelector('dialog[open]')) held.focus({ preventScroll: true }); held = null; } } }
 const plain = p => ({ id: p.id, name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, asset: p.asset || null }); let timer = 0;
-let edits = 0; const touch = () => { dirty = true; edits++; bar(); remember(); };
+let edits = 0; const touch = () => { note(''); dirty = true; edits++; bar(); remember(); };
 const flush = () => { clearTimeout(timer); if (!timer) return; timer = 0; if (!base) return; const m = { base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value, play: playSet(), at: Date.now() };
   try { localStorage.setItem('layer-doll', JSON.stringify(m)); } catch {} store('meta', s => s.put(m, 'doll')); }; // the first is finished before the page can close, the second may not be
 const remember = () => { clearTimeout(timer); timer = setTimeout(flush, 250); };
@@ -68,7 +68,7 @@ async function takeIn(files, want) {
 /* ---------- the stack ---------- */
 function draw() {
   halt();
-  $('first').hidden = !!base; if (!base) $('tab-stack').textContent = 'Layers'; $('work').hidden = !base; if (!base) return;
+  document.body.classList.toggle('has', !!base); $('first').hidden = !!base; if (!base) $('tab-stack').textContent = 'Layers'; $('work').hidden = !base; if (!base) return;
   const want = [base, ...[...layers].reverse()]; // back to front
   want.forEach((p, i) => { const s = p.el.style; s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px'; s.zIndex = i; if (p.el.parentNode !== doll) { s.transitionDuration = '0s'; s.opacity = p.on ? p.op : 0; doll.append(p.el); } });
   for (const e of [...doll.children]) if (!want.some(p => p.el === e)) e.remove();
@@ -95,7 +95,7 @@ function list() {
 /* ---------- one layer's own panel ---------- */
 function panel() { // fill it in from the layer as it is now
   const p = editing, i = layers.indexOf(p); if (i < 0) { $('layer').close(); return; } was = i; $('layerThumb').src = p.url; $('layerTitle').textContent = `Edit ${p.name}`; if (document.activeElement !== $('layerName')) $('layerName').value = p.name;
-  $('layerShow').checked = p.on; $('layerOp').value = Math.round(p.op * 100); $('layerOpOut').textContent = Math.round(p.op * 100) + '%'; $('layerOp').setAttribute('aria-valuetext', $('layerOpOut').textContent); $('layerUp').disabled = i === 0; $('layerDown').disabled = i === layers.length - 1; $('layerCut').hidden = !(window.layerLift && window.layerLift.has(p.id));
+  $('layerShow').checked = p.on; $('layerOp').value = Math.round(p.op * 100); $('layerOpOut').textContent = Math.round(p.op * 100) + '%'; $('layerOp').setAttribute('aria-valuetext', $('layerOpOut').textContent); $('layerUp').disabled = i === 0; $('layerDown').disabled = i === layers.length - 1; $('layerCutWhy').hidden = !($('layerCut').disabled = !(window.layerLift && window.layerLift.has(p.id)));
 }
 function edit(p) { halt(); editing = p; panel(); if (innerWidth < 860) stage.scrollIntoView({ block: 'start' }); $('layer').showModal(); $('layerDone').focus(); }
 let was = 0; $('layer').onclose = () => { editing = null; const e = $('list').querySelectorAll('.edit'); (e[Math.min(was, e.length - 1)] || $('fileLayers')).focus({ preventScroll: true }); }; $('layer').onclick = e => { if (e.target === $('layer')) $('layer').close(); }; $('layerDone').onclick = () => $('layer').close();
@@ -104,7 +104,7 @@ $('layerShow').onchange = () => show(editing, $('layerShow').checked);
 $('layerOp').oninput = () => { const p = editing; halt(); p.op = $('layerOp').value / 100; $('layerOpOut').textContent = $('layerOp').value + '%'; $('layerOp').setAttribute('aria-valuetext', $('layerOpOut').textContent); p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
 $('layerUp').onclick = () => { const i = layers.indexOf(editing); shift(i, i - 1); }; $('layerDown').onclick = () => { const i = layers.indexOf(editing); shift(i, i + 1); };
 for (const [id, f] of [['layerClean', cleanUp], ['layerDel', remove], ['layerCut', p => { go('lift'); window.layerLift.adjust(p.id); }]]) $(id).onclick = () => { const p = editing; $('layer').close(); editing = null; f(p); };
-$('fromPhotos').onclick = $('morePhotos').onclick = () => go('lift');
+$('fromPhotos').onclick = () => go('lift'); $('morePhotos').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) { go('lift'); window.layerLift.more(f); } };
 
 function shift(a, b) { if (b < 0 || b >= layers.length) return false; layers.splice(b, 0, ...layers.splice(a, 1)); draw(); touch(); return true; }
 async function cleanUp(p) {
@@ -153,8 +153,8 @@ const usePlay = q => { $('playSecs').value = q && q.secs || 10; setMode(q && ['o
 const level = p => { const i = run ? run.cast.indexOf(p) : -1; if (i < 0) return p.on ? p.op : 0; return p.op * (run.fill == null ? Math.min(1, Math.max(0, 1 - (run.pos - i))) : run.fill); };
 function lights() { for (const p of layers) { const v = level(p), on = v > 0; p.el.style.opacity = v; if (p.box && p.box.checked !== on) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); } }
 function playBar() {
-  const go = run && run.going; $('play').textContent = $('play2').textContent = go ? 'Pause' : run ? (run.ended ? 'Play again' : 'Carry on') : 'Play'; $('playStop').textContent = run && run.ended ? 'Put layers back' : 'Stop'; $('play').disabled = $('play2').disabled = !layers.length; $('playStop').disabled = !run; $('playSecsOut').textContent = $('playSecs').value + ' s'; $('playSecs').setAttribute('aria-valuetext', `${$('playSecs').value} seconds`); document.body.classList.toggle('playing', !!go);
-  if (!run) { const n = (layers.filter(l => l.on).length || layers.length), t = n * $('playSecs').value; $('playNote').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${t < 60 ? t + ' s' : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`}.`; return; }
+  const go = run && run.going; $('play').textContent = go ? 'Pause' : run ? (run.ended ? 'Play again' : 'Carry on') : 'Play'; $('playStop').textContent = run && run.ended ? 'Put layers back' : 'Stop'; $('play').disabled = !layers.length; $('playStop').hidden = !run; $('playNote').hidden = !run; $('playSecsOut').textContent = $('playSecs').value + ' s'; $('playSecs').setAttribute('aria-valuetext', `${$('playSecs').value} seconds`); document.body.classList.toggle('playing', !!go);
+  if (!run) { const n = (layers.filter(l => l.on).length || layers.length), t = n * $('playSecs').value; $('playPlan').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${t < 60 ? t + ' s' : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`}.`; return; }
   if (run.ended) { $('playNote').textContent = 'Finished.'; return; }
   const i = Math.min(run.cast.length - 1, Math.max(0, run.dir > 0 ? Math.floor(run.pos) : Math.ceil(run.pos) - 1)), t = run.fill != null ? 'Fading everything back in.' : `${run.dir > 0 ? 'Taking off' : 'Bringing back'} ${run.cast[i].name}, ${i + 1} of ${run.cast.length}.`; if ($('playNote').textContent !== t) $('playNote').textContent = t;
 }
@@ -179,7 +179,7 @@ function play() {
 function pause() { if (!run || !run.going) return; run.going = false; cancelAnimationFrame(frame); sleepOk(); playBar(); }
 function halt() { if (!run) return; cancelAnimationFrame(frame); run = null; for (const p of layers) p.el.style.transitionDuration = '0s'; lights(); sleepOk(); playBar(); } // everything goes back to how it was before Play
 function calm() { clearTimeout(rest); document.body.classList.remove('quiet'); if (run && run.going) rest = setTimeout(() => document.body.classList.add('quiet'), 2500); } // full screen clears its buttons; a tap brings them back
-$('play').onclick = $('play2').onclick = () => run && run.going ? pause() : play(); $('playStop').onclick = halt;
+$('play').onclick = () => { if (run) return run.going ? pause() : play(); if (!layers.length || busy) return; playBar(); $('playBox').showModal(); }; $('play2').onclick = () => { $('playBox').close(); note(''); play(); }; $('playStop').onclick = halt; $('playCancel').onclick = () => $('playBox').close(); $('playBox').onclick = e => { if (e.target === $('playBox')) $('playBox').close(); };
 $('playMode').onclick = e => { const m = e.target.dataset.m; if (m) { setMode(m); playBar(); touch(); } }; $('playSecs').oninput = () => { playBar(); touch(); };
 stage.addEventListener('pointerdown', calm, true); stage.addEventListener('pointermove', calm, true); stage.addEventListener('focusin', calm); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run && run.going) stayAwake(); });
 
@@ -216,7 +216,7 @@ $('sample').onclick = async () => {
 
 /* ---------- pick up where they left off ---------- */
 (async () => { let m = await store('meta', s => s.get('doll'), 'readonly'); try { const q = JSON.parse(localStorage.getItem('layer-doll')); if (q && (!m || q.at > (m.at || 0))) m = q; } catch {} if (!m && !base && !busy && !location.hash) go('lift', true); if (!m || base || busy) return; busy = 1;
-  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; const came = await Promise.all(m.layers.map(load)), lost = came.filter(x => !x).length; layers = came.filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); if (!lost) store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = lost ? null : m.current || null; dirty = !!m.dirty || !!lost; if (lost) setTimeout(() => note(`${lost} ${lost === 1 ? 'layer' : 'layers'} could not be read. Close the app and open it again before changing anything.`), 0); $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; usePlay(m.play); words(); draw(); fit(); } busy = 0; bar(); })();
+  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; const came = await Promise.all(m.layers.map(load)), lost = came.filter(x => !x).length; layers = came.filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); if (!lost) store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = lost ? null : m.current || null; dirty = !!m.dirty || !!lost; if (lost) setTimeout(() => note(`${lost} ${lost === 1 ? 'layer' : 'layers'} could not be read. Close the app and open it again before changing anything.`), 0); $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; usePlay(m.play); words(); draw(); fit(); } busy = 0; bar(); if (!$('lift').hidden) window.layerLift?.refresh(); })();
 
 /* ---------- saved sets ----------
    A set is a base, its layers and their names, order, strength and on/off state. Signed in to Claude, sets live in this
@@ -275,8 +275,8 @@ async function saveIn(asNew) {
 $('saveSet').onclick = () => saveSet(false); $('saveNew').onclick = () => saveSet(true);
 
 function ask(text, options) { return new Promise(res => { const d = $('ask'); let out = null; $('askText').textContent = text; $('askBar').replaceChildren(...options.map(([label, value, main]) => make('button', { textContent: label, className: main ? 'main' : '', onclick: () => { out = value; d.close(); } }))); d.onclose = () => res(out); d.showModal(); if (/be undone/.test(text)) $('askBar').lastElementChild.focus(); }); }
-async function safe() { // never lose an unsaved stack without asking
-  if (!base || !dirty) return true; const a = await ask(current ? 'Save the changes to this set first?' : 'Save these layers as a set first?', [['Save', 'save', true], ['Don’t save', 'skip'], ['Cancel', null]]); return a === 'save' ? saveSet(false) : a === 'skip';
+async function safe(why) { // never lose unsaved layers without asking
+  if (!base || !dirty) return true; const a = await ask(why || (current ? 'Save the changes to this set first?' : 'Save these layers as a set first?'), [['Save', 'save', true], ['Don’t save', 'skip'], ['Cancel', null]]); return a === 'save' ? saveSet(false) : a === 'skip';
 }
 async function empty() { halt(); clearTimeout(timer); timer = 0; for (const p of [base, ...layers]) if (p) URL.revokeObjectURL(p.url); base = null; layers = []; gone = null; current = null; dirty = false; doll.textContent = ''; $('setName').value = ''; setNote(''); await store('pics', s => s.clear()); try { localStorage.removeItem('layer-doll'); } catch {} await store('meta', s => s.clear()); draw(); bar(); drawShelf(); }
 async function getPic(s, pic) {
@@ -284,7 +284,7 @@ async function getPic(s, pic) {
   const r = await fetch('/_blob/' + pic); if (!r.ok) throw Error('missing'); return r.blob();
 }
 let opening = false;
-async function openSet(s) { if (opening || saving || busy || !(await safe())) return; return alone(() => openIn(s)); }
+async function openSet(s) { if (opening || saving || busy || !(await safe())) return; const now = all().find(x => x.id === s.id); return now && alone(() => openIn(now)); }
 async function openIn(s) {
   opening = true; const lead = $('setsLead'); lead.textContent = `Opening “${s.name}”…`;
   try {
@@ -312,19 +312,21 @@ $('setsNew').onclick = async () => { if (!busy && !saving && !opening && await s
 
 /* ---------- tabs ---------- */
 const TABS = ['lift', 'stack', 'sets'];
-function go(t, quiet) { if (!TABS.includes(t)) t = 'stack'; if (t !== 'stack') pause(); full(false); for (const x of TABS) { $(x).hidden = x !== t; $('tab-' + x).setAttribute('aria-selected', x === t); $('tab-' + x).tabIndex = x === t ? 0 : -1; } if (!quiet && location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t); // nothing to swipe back to by accident, and the header stays in view
+function go(t, quiet) { if (!TABS.includes(t)) t = 'stack'; if (t !== 'stack') pause(); full(false); document.body.dataset.tab = t; for (const x of TABS) { $(x).hidden = x !== t; $('tab-' + x).setAttribute('aria-selected', x === t); $('tab-' + x).tabIndex = x === t ? 0 : -1; } if (!quiet && location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t); // nothing to swipe back to by accident, and the header stays in view
   if (t === 'stack') fit(); if (t === 'sets') drawShelf(); if (t === 'lift') window.layerLift?.refresh(); scrollTo(0, 0); }
 for (const x of TABS) { $('tab-' + x).onclick = () => go(x); $('tab-' + x).onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = TABS[(TABS.indexOf(x) + d + 3) % 3]; go(n); $('tab-' + n).focus(); } }; }
 for (const ev of ['hashchange', 'popstate']) addEventListener(ev, () => { const t = location.hash.slice(1); if (TABS.includes(t) && $(t).hidden) go(t, true); }); go(location.hash.slice(1) || 'stack', true);
 
 /* ---------- what the Lift tab uses ---------- */
 const idle = async () => { while (busy || saving || opening || locks || document.querySelector('dialog[open]')) await wait(150); };
-window.layerStudio = { go, tidy, note, ask, idle, find: id => layers.find(l => l.id === id), async clear() { return !busy && !saving && !opening && safe(); }, batch: (under, items) => alone(async () => { // a fresh stack: the last picture ends up in front
+window.layerStudio = { edits: () => edits, go, tidy, note, ask, idle, find: id => layers.find(l => l.id === id), top: () => layers[0].id, base: () => base && base.blob, count: () => layers.length, undo: null, async clear() { return !busy && !saving && !opening && safe('These new layers will replace the ones you have open. Save those as a set first?'); }, batch: (under, items) => alone(async () => { // a fresh stack: the last picture ends up in front
   await empty(); busy = 1; try { const o = await open(under); await setBase(under, o.im); URL.revokeObjectURL(o.url); const ids = [];
     for (const it of items) { const q = await open(it.blob), p = await makeLayer(it.blob, q.im, bounds(q.im, q.im.naturalWidth, q.im.naturalHeight)); URL.revokeObjectURL(q.url); p.name = it.name; layers.unshift(p); ids.push(p.id); } draw(); fit(); touch(); return ids; } finally { busy = 0; }
 }), swap: (id, blob, name) => alone(async () => { // a touched-up layer takes its old place, switch and strength
-  const i = layers.findIndex(l => l.id === id); if (i < 0 || busy || saving) return ''; busy = 1; try { const q = await open(blob), b = bounds(q.im, q.im.naturalWidth, q.im.naturalHeight), old = layers[i]; if (b && b.empty) { URL.revokeObjectURL(q.url); return 'There is nothing in this cut-out, so your layer was left as it was.'; }
-  const like = old.fit && old.fit.w === q.im.naturalWidth && old.fit.h === q.im.naturalHeight ? old.fit : null, p = await makeLayer(blob, q.im, b, like); URL.revokeObjectURL(q.url); store('pics', s => s.delete(p.id)); p.id = id; await keepPic(p); Object.assign(p, { name, on: old.on, op: old.op }); layers[i] = p; URL.revokeObjectURL(old.url); draw(); touch(); return `Updated “${name}” in your layers.`; } finally { busy = 0; }
+  const i = layers.findIndex(l => l.id === id); if (i < 0 || busy || saving) return ''; busy = 1; window.layerStudio.undo = null; try { const q = await open(blob), b = bounds(q.im, q.im.naturalWidth, q.im.naturalHeight), old = layers[i]; if (b && b.empty) { URL.revokeObjectURL(q.url); return 'There is nothing in this cut-out, so your layer was left as it was.'; }
+  const like = old.fit && old.fit.w === q.im.naturalWidth && old.fit.h === q.im.naturalHeight ? old.fit : null, p = await makeLayer(blob, q.im, b, like); URL.revokeObjectURL(q.url); store('pics', s => s.delete(p.id)); p.id = id; await keepPic(p); Object.assign(p, { name, on: old.on, op: old.op }); layers[i] = p; URL.revokeObjectURL(old.url); draw(); touch();
+  window.layerStudio.undo = () => alone(async () => { const n = layers.indexOf(p); if (n < 0) return; const o = p.url; Object.assign(p, { blob: old.blob, x: old.x, y: old.y, w: old.w, h: old.h, name: old.name, fit: old.fit, asset: null, url: URL.createObjectURL(old.blob) }); p.el.src = p.url; await p.el.decode().catch(() => {}); URL.revokeObjectURL(o); await keepPic(p); draw(); touch(); });
+  return `Updated “${name}”.`; } finally { busy = 0; }
 }), add: async (blob, name, under, fresh) => {
   if (busy || saving || opening) return 'Still busy. Try again in a moment.'; const o0 = await open(blob), b0 = bounds(o0.im, o0.im.naturalWidth, o0.im.naturalHeight); URL.revokeObjectURL(o0.url); if (b0 && b0.empty) return 'There is nothing in this cut-out to add.';
   if (fresh && !(await safe())) return ''; return alone(async () => { if (fresh) await empty(); busy = 1;

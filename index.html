@@ -41,7 +41,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-botto
 .card .field{margin-top:6px;padding:8px;background:none;border-color:transparent}.card .field:hover,.card .field:focus{border-color:var(--line);background:var(--tray)}
 .card .meta{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-left:9px}.card .meta button{padding:6px 10px}
 #lift .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 10px;list-style:none;margin:0 0 14px;padding:0}#lift .picks .shot{position:relative;display:block;width:100%;aspect-ratio:3/4;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:var(--tray)}#lift .picks .shot:disabled{opacity:1}#lift .picks .shot[aria-pressed=true]{border-color:var(--film)}#lift .picks canvas{width:100%;height:100%;object-fit:contain;display:block}#lift .picks .tag{position:absolute;left:6px;bottom:6px;padding:4px 10px;border-radius:6px;background:var(--film);color:var(--on);font-weight:650;font-size:14px}#lift .picks .field{margin-top:6px;padding:8px}#lift .picks p{margin:4px 0 0}
-#lift #lift-manyPick{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}#lift #lift-manyFile{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0}#lift #lift-manyPick:focus-within{outline:3px solid var(--film);outline-offset:2px}
+#lift #lift-manyPick,#lift #lift-addPick{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}#lift #lift-manyFile,#lift #lift-addFile{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0}#lift #lift-manyPick:focus-within,#lift #lift-addPick:focus-within{outline:3px solid var(--film);outline-offset:2px}
 dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink);box-shadow:0 10px 50px rgba(0,0,0,.45)}dialog::backdrop{background:rgba(0,0,0,.5)}dialog .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}dialog .bar button{flex:1 1 auto}
 
 #lift h1{font-size:clamp(26px,5vw,36px);line-height:1.05;font-weight:650;margin:0 0 6px;letter-spacing:-.015em}
@@ -134,13 +134,13 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 #stack .head{display:flex;align-items:center;gap:8px}h2{font-size:19px;font-weight:650;margin:0;line-height:1.2}#stack .head h2{flex:1}
 .wide{width:100%}#stack #first .wide{font-size:17px;min-height:54px;margin:4px 0 0}
 #stack .tap .thumb{flex:none}#stack .tap{display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;text-align:left;min-height:60px}#stack .tap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#layer{width:min(440px,calc(100vw - 16px));padding:14px;margin:auto auto 8px;max-height:calc(100svh - 24px);overflow-y:auto}#layer::backdrop{background:rgba(0,0,0,.18)}
-#layer[open]{display:grid;gap:10px}#layer .head{display:flex;align-items:center;gap:12px}#layer .head h2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#layer .bar{margin:0}
+.sheet{width:min(440px,calc(100vw - 16px));padding:14px;margin:auto auto 8px;max-height:calc(100svh - 24px);overflow-y:auto}.sheet::backdrop{background:rgba(0,0,0,.18)}
+.sheet[open]{display:grid;gap:10px}.sheet .head{display:flex;align-items:center;gap:12px}.sheet .head h2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#layer .bar{margin:0}
 #layer .thumb{width:44px;height:48px;object-fit:contain;border-radius:6px;background:repeating-conic-gradient(#dedada 0 25%,#fff 0 50%) 0 0/12px 12px}
-#layer .see{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}#layer .bar button{flex:1 1 0;padding:10px 6px;white-space:nowrap}#layer .head button,#layer .thumb{flex:none}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#layer .rng{display:block}#layer input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
-@media(min-width:860px){#layer{margin:auto 24px auto auto}}
-#stack .seg{display:grid;grid-template-columns:1fr 1fr 1.6fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}#stack .seg button{border:0;border-radius:0;padding:8px 4px;font-size:15px}#stack .seg button+button{border-left:1px solid var(--line)}#stack .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#layer .see{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}#layer .bar button{flex:1 1 0;padding:10px 6px}#layer .head button,#layer .thumb{flex:none}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sheet .rng{display:block}.sheet input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
+@media(min-width:860px){.sheet{margin:auto 24px auto auto}}
+.sheet .seg{display:grid;grid-template-columns:1fr 1fr 1.6fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sheet .seg button{border:0;border-radius:0;padding:8px 4px;font-size:15px}.sheet .seg button+button{border-left:1px solid var(--line)}.sheet .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .full #stack .chips,.full #stack .tl{transition:opacity .4s}.full.quiet #stack .chips,.full.quiet #stack .tl{opacity:0;pointer-events:none}
 #stack input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
 #stack .rng{display:block}
@@ -153,7 +153,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 #stack .thumb{width:52px;height:56px;border-radius:6px;object-fit:contain;background:repeating-conic-gradient(#dedada 0 25%,#fff 0 50%) 0 0/12px 12px}
 #stack .name{width:100%;font:500 16px/1.3 Archivo,system-ui,sans-serif;color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:9px 6px;text-overflow:ellipsis}
 #stack .name:hover,#stack .name:focus{border-color:var(--line);background:var(--tray)}
-#stack .note{margin:8px 0 0;max-width:none}#stack .note:empty{margin:0}.full #stack .note{display:none}
+#stack .note{margin:8px 0 0;max-width:none}#stack .note:empty{margin:0}.full #stack #note{display:none}
 #clean{border:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:hidden}
 #clean[open]{display:flex;flex-direction:column}
 #clean .top{display:flex;align-items:center;gap:10px;padding:8px 12px}#clean .top b{flex:1;text-align:center;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -161,11 +161,16 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 #clean canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #clean #clean-zfit{position:absolute;right:8px;bottom:8px}
 #clean .under{display:grid;gap:8px;padding:10px 12px max(12px,env(safe-area-inset-bottom,0px));width:100%;max-width:640px;margin:0 auto}
-#clean .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}#clean .seg button{border:0;border-radius:0;padding:8px 2px;font-size:clamp(13.5px,3.9vw,15px);white-space:nowrap}#clean .seg button+button{border-left:1px solid var(--line)}#clean .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#clean .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}#clean .seg button{border:0;border-radius:0;padding:8px 2px;font-size:clamp(13.5px,3.9vw,15px)}#clean .seg button+button{border-left:1px solid var(--line)}#clean .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #clean .rng{display:flex;align-items:center;gap:12px}#clean .rng input{flex:1;height:36px;margin:0;accent-color:var(--film)}
 #clean .go{display:flex;gap:8px}#clean .go .main{flex:1}@media(max-height:520px) and (min-width:560px){#clean[open]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 330px}#clean .stage{grid-area:1/1/3/2}#clean .top{grid-area:1/2}#clean .under{grid-area:2/2;overflow-y:auto;align-content:start}#clean .seg button{font-size:14px}}
 #clean #clean-note{margin:0;min-height:2.9em;max-width:none}
 @media(orientation:landscape) and (max-height:520px) and (max-width:859px){main{padding-top:8px}#stack .work{grid-template-columns:minmax(0,1fr) minmax(290px,46%);gap:14px;align-items:start}#stack .stage{height:calc(100svh - 74px);min-height:0}#stack .hold{top:0}}
+[data-tab=stack] #install,.has[data-tab=lift] #install{display:none}
+#stack .tl{flex-wrap:wrap;justify-content:flex-end;left:8px;pointer-events:none}#stack .tl button{pointer-events:auto}
+#lift-redoNote{display:none}#lift.redo #lift-redoNote{display:block}#lift.redo .slots,#lift.redo .saves,#lift.redo #lift-toNew,#lift.redo #lift-layerName,#lift.redo .send label{display:none}
+#lift .side{display:flex;flex-direction:column}#lift .side .send{order:5;margin-top:4px}#lift .side .saves{order:6}#lift .side .close{order:7}
+@media(max-width:899px){#lift .work>div:first-child{position:sticky;top:0;z-index:3;background:var(--bg);padding-bottom:6px}#lift .stage{height:44vh;height:44svh;min-height:200px}#lift.redo .send{position:sticky;bottom:0;z-index:3;box-shadow:0 -6px 18px rgba(0,0,0,.12)}}
 </style></head><body>
 <main>
 <header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Photos</button><button role="tab" id="tab-stack" aria-controls="stack">Layers</button><button role="tab" id="tab-sets" aria-controls="sets">Saved</button></div></header>
@@ -174,16 +179,17 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 <div id="lift" role="tabpanel" aria-labelledby="tab-lift" hidden><p class="soft" id="lift-lead" hidden></p>
 <div id="lift-batch"><p class="soft" id="lift-manyLead"></p><ul class="picks" id="lift-manyList"></ul>
 <label class="sw" id="lift-manyCleanRow" hidden><input type="checkbox" id="lift-manyClean" checked>Clean off shadows, smudges and stray bits</label>
+<div class="row" id="lift-addRow" hidden style="margin-bottom:8px"><label class="btn main" id="lift-addPick"><span>Add to my layers</span><input type="file" id="lift-addFile" accept="image/*" multiple></label></div>
 <div class="row" style="flex-wrap:wrap"><button class="main" id="lift-goMany" hidden></button><label class="btn" id="lift-manyPick"><span id="lift-manyPickText"></span><input type="file" id="lift-manyFile" accept="image/*" multiple></label><button id="lift-manyClear" hidden>Clear</button></div>
 <div id="lift-manyBusy" role="status" hidden style="margin-top:12px"><span class="small" id="lift-manyText"></span><div class="bar"><i id="lift-manyBar"></i></div><p class="small soft" style="margin:8px 0 0">Keep this open until it finishes.</p><button class="link small" id="lift-manyStop">Stop</button></div>
 <p class="small" id="lift-manyNote" role="status" style="margin-top:12px"></p><p class="small soft" id="lift-oneRow">Only one thing to cut out and want finer control? <button class="link small" id="lift-modeOne">Compare two photos</button></p></div>
 <div id="lift-pair" hidden>
-<button class="link" id="lift-modeMany" style="border:0">← Back to choosing photos</button>
+<button class="link" id="lift-modeMany" style="border:0">← Back to choosing photos</button><h2 id="lift-title" style="font-size:19px">Compare two photos</h2><p class="small soft" id="lift-redoNote">Keeping the new cut-out replaces any clean-up you did on this layer. You can undo it straight after.</p>
 <div class="slots">
   <div class="slot" id="lift-slotA"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="112" r="46" fill="var(--soft)" opacity=".35"/><path d="M50 84h100l-14-8c-4-30-14-42-36-42S68 46 64 76z" fill="var(--film)"/></svg>
-    <span class="txt"><b>With it</b><br class="hint"><span class="small soft hint">Tap to choose, or pick both at once</span></span><input type="file" id="lift-fileA" accept="image/*" multiple aria-label="Choose the picture with the extra thing in it"></div>
+    <span class="txt"><b>With it added</b><br class="hint"><span class="small soft hint">Tap to choose, or pick both at once</span></span><input type="file" id="lift-fileA" accept="image/*" multiple aria-label="Choose the picture with the extra thing in it"></div>
   <div class="slot" id="lift-slotB"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="112" r="46" fill="var(--soft)" opacity=".35"/></svg>
-    <span class="txt"><b>Without it</b><br class="hint"><span class="small soft hint">The picture the layer will sit on</span></span><input type="file" id="lift-fileB" accept="image/*" aria-label="Choose the picture without it"></div>
+    <span class="txt"><b>Background</b><br class="hint"><span class="small soft hint">The plain photo, without it</span></span><input type="file" id="lift-fileB" accept="image/*" aria-label="Choose the picture without it"></div>
   <button id="lift-swap" hidden>Swap</button>
 </div>
 <p class="small soft" id="lift-intro">Your pictures stay on this device. <button class="link" id="lift-sample">Try it with a drawn sample</button></p>
@@ -200,16 +206,16 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
       <button class="main" id="lift-toStack">Add to my layers</button><button id="lift-toNew">Start again with just this layer</button><p class="small soft" id="lift-sent" role="status" style="margin:0"></p></section>
     <section>
       <label class="sw big"><input type="checkbox" id="lift-on" checked><span>Layer <span id="lift-onText">on</span></span></label>
-      <div class="seg" id="lift-views" role="group" aria-label="View" style="margin-top:8px"><button data-v="stack" aria-pressed="true">Stacked</button><button data-v="layer" aria-pressed="false">Layer only</button><button data-v="mask" aria-pressed="false">Red mask</button></div>
+      <div class="seg" id="lift-views" role="group" aria-label="View" style="margin-top:8px"><button data-v="stack" aria-pressed="true">On background</button><button data-v="layer" aria-pressed="false">Alone</button><button data-v="mask" aria-pressed="false">In red</button></div>
     </section>
-    <section>
+    <section class="saves">
       <div class="row" style="margin-top:0"><button id="lift-savePng">Save layer (PNG)</button></div>
-      <div class="row"><button id="lift-savePsd">Both layers (PSD)</button><button id="lift-saveBase">Bottom picture (PNG)</button></div>
+      <div class="row"><button id="lift-savePsd">Both layers (PSD)</button><button id="lift-saveBase">Background (PNG)</button></div>
       <p class="small soft" id="lift-saveNote" role="status" style="margin:10px 0 0">Full size, so it lines up when you place it over the original.</p>
       <button class="link small" id="lift-showPic">Save not working? Show the layer as a picture</button>
     </section>
     <section><h2>Touch up</h2>
-      <div class="seg" id="lift-tools" role="group" aria-label="Tool"><button data-t="move" aria-pressed="true">Move</button><button data-t="piece" aria-pressed="false">Pieces</button><button data-t="add" aria-pressed="false">Add</button><button data-t="erase" aria-pressed="false">Erase</button></div>
+      <div class="seg" id="lift-tools" role="group" aria-label="Tool"><button data-t="erase" aria-pressed="false">Erase</button><button data-t="add" aria-pressed="false">Bring back</button><button data-t="piece" aria-pressed="false">Tap off</button><button data-t="move" aria-pressed="true">Pan</button></div>
       <p class="small soft" id="lift-toolNote" style="margin:8px 0 0"></p>
       <label class="rng" id="lift-brushRow" hidden><span>Brush size <output id="lift-brushOut"></output></span><input type="range" id="lift-brush" aria-label="Brush size" min="2" max="200" value="40"></label>
       <div class="row"><button id="lift-undo" disabled>Undo</button><button id="lift-redo" disabled>Redo</button><button id="lift-clear" disabled>Clear</button></div>
@@ -221,7 +227,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
       <label class="sw"><input type="checkbox" id="lift-shadows">Keep the shadow it casts</label>
       <label class="sw"><input type="checkbox" id="lift-move" checked>Ignore things that only slid a few pixels</label>
     </section>
-    <section><h2>How close it is</h2><p class="small" id="lift-report" style="margin:0"></p></section>
+    <section class="close"><h2>How close it is</h2><p class="small" id="lift-report" style="margin:0"></p></section>
   </div>
 </div>
 <div class="pic" id="lift-pic" hidden><p style="margin:0">On a phone, press and hold the picture and choose <b>Save to Photos</b>. On a computer, right-click it and choose <b>Save image</b>.</p><img id="lift-picImg" alt="The lifted layer"><button id="lift-picClose">Close</button></div></div>
@@ -236,19 +242,15 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 </div>
 <div class="work" id="work" hidden>
   <div class="hold"><div class="stage" id="stage"><div id="doll"></div>
-    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="full" aria-pressed="false">Full screen</button></div><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small" id="note" role="status"></p></div>
+    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="playStop" hidden>Stop</button><button id="full" aria-pressed="false">Full screen</button></div><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small soft" id="playNote" role="status" hidden></p><p class="note small" id="note" role="status"></p></div>
   <div class="side">
     <section><div class="head"><h2>Layers</h2><button id="allOn">All on</button><button id="allOff">All off</button></div>
       <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder.</p>
       <ol id="list"></ol>
       <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the background picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
-      <div class="bar"><button id="morePhotos">Add from photos</button><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div>
-      <label class="sw"><input type="checkbox" id="fade" checked><span>Fade when I switch a layer</span></label>
+      <div class="bar"><label class="pick">Add from photos<input type="file" id="morePhotos" accept="image/*" multiple></label><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div>
+      <label class="sw"><input type="checkbox" id="fade" checked><span>Fade when I tap a switch</span></label>
       <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" aria-label="Fade time" min="0.5" max="15" step="0.5" value="3"></label></section>
-    <section class="play"><h2>Play</h2><p class="small soft" id="playNote" role="status"></p>
-      <label class="rng"><span class="small">Time for each layer <output id="playSecsOut"></output></span><input type="range" id="playSecs" aria-label="Time for each layer" min="1" max="60" step="1" value="10"></label>
-      <div class="seg" id="playMode" role="group" aria-label="When it reaches the end"><button data-m="once" aria-pressed="true">Once</button><button data-m="loop" aria-pressed="false">Loop</button><button data-m="back" aria-pressed="false">Back and forth</button></div>
-      <div class="bar"><button class="main" id="play2">Play</button><button id="playStop" disabled>Stop</button></div></section>
     <section class="setbar"><h2>Save</h2><label class="small" for="setName">Name this set</label><input class="field" id="setName" autocomplete="off" maxlength="80" enterkeyhint="done">
       <div class="bar"><button class="main" id="saveSet">Save set</button><button id="saveNew" hidden>Save as new set</button></div><p class="small soft" id="setNote" role="status"></p>
       <div class="bar"><button id="save">Save as a picture</button><button id="reset">Start a new set</button></div></section>
@@ -260,15 +262,20 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 <div class="top"><button id="clean-cancel">Cancel</button><b id="clean-title"></b><button class="main" id="clean-done">Done</button></div>
 <div class="stage"><canvas id="clean-view" aria-label="The layer you are cleaning"></canvas><button id="clean-zfit">Fit</button></div>
 <div class="under"><p class="small soft" id="clean-note" role="status"></p>
-<div class="seg" id="clean-tools" role="group" aria-label="Tool"><button data-t="erase">Erase</button><button data-t="back">Bring back</button><button data-t="tap">Tap off</button><button data-t="move">Move</button></div>
+<div class="seg" id="clean-tools" role="group" aria-label="Tool"><button data-t="erase">Erase</button><button data-t="back">Bring back</button><button data-t="tap">Tap off</button><button data-t="move">Pan</button></div>
 <label class="rng small" id="clean-sizeRow">Brush size<input type="range" id="clean-size" min="6" max="120" value="32"></label>
-<div class="seg" id="clean-views" role="group" aria-label="View"><button data-v="base">On the base</button><button data-v="alone">Alone</button><button data-v="traces">Leftovers</button></div>
+<div class="seg" id="clean-views" role="group" aria-label="View"><button data-v="base">On background</button><button data-v="alone">Alone</button><button data-v="traces">Leftovers</button></div>
 <div class="go"><button class="main" id="clean-auto">Clean it for me</button><button id="clean-undo">Undo</button><button id="clean-redo">Redo</button></div></div></dialog>
-<dialog id="layer" aria-labelledby="layerTitle"><h2 id="layerTitle" class="vh">Edit layer</h2>
+<dialog id="playBox" class="sheet" aria-labelledby="playTitle"><div class="head"><h2 id="playTitle">Play</h2><button id="playCancel">Cancel</button></div>
+<p class="small soft" id="playPlan" style="margin:0"></p>
+<label class="rng"><span class="small">Time for each layer <output id="playSecsOut"></output></span><input type="range" id="playSecs" aria-label="Time for each layer" min="1" max="60" step="1" value="10"></label>
+<div class="seg" id="playMode" role="group" aria-label="When it reaches the end"><button data-m="once" aria-pressed="true">Once</button><button data-m="loop" aria-pressed="false">Loop</button><button data-m="back" aria-pressed="false">Back and forth</button></div>
+<button class="main" id="play2" autofocus>Start</button></dialog>
+<dialog id="layer" class="sheet" aria-labelledby="layerTitle"><h2 id="layerTitle" class="vh">Edit layer</h2>
 <div class="head"><img class="thumb" id="layerThumb" alt=""><input class="field" id="layerName" aria-label="Layer name" autocomplete="off" maxlength="80" enterkeyhint="done"><button class="main" id="layerDone" autofocus>Done</button></div>
-<div class="bar two"><button id="layerClean"><b>Clean up</b></button><button id="layerCut">Redo cut-out</button></div>
-<div class="see"><label class="sw"><input type="checkbox" role="switch" id="layerShow"><span>Show</span></label><label class="rng"><span class="small">Strength <output id="layerOpOut"></output></span><input type="range" id="layerOp" aria-label="Strength" min="0" max="100"></label></div>
-<div class="bar"><button id="layerUp">Forward</button><button id="layerDown">Back</button><button id="layerDel">Remove</button></div></dialog>
+<div class="bar two"><button id="layerClean"><b>Clean up</b></button><button id="layerCut">Redo cut-out</button></div><p class="small soft" id="layerCutWhy" style="margin:-4px 0 0">Redo needs the original photos, and those aren’t kept once you close the app or open a saved set.</p>
+<div class="see"><label class="sw"><input type="checkbox" role="switch" id="layerShow"><span>Show</span></label><label class="rng"><span class="small">Opacity <output id="layerOpOut"></output></span><input type="range" id="layerOp" aria-label="Opacity" min="0" max="100"></label></div>
+<div class="bar"><button id="layerUp">Bring forward</button><button id="layerDown">Send back</button><button id="layerDel">Remove</button></div></dialog>
 <dialog id="ask"><p id="askText" style="margin:0"></p><div class="bar" id="askBar"></div></dialog>
 <script src="home.js"></script>
 <script src="core.js"></script>
