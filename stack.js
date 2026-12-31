@@ -89,7 +89,7 @@ function list() {
     grip.onkeydown = e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return remove(p); } const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
     grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
   });
-  $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; if (editing) panel();
+  $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; $('combine').hidden = layers.length < 2; if (editing) panel();
   playBar(); $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add some from photos, or pick cut-outs you already have.' })));
 }
 /* ---------- one layer's own panel ---------- */
@@ -113,19 +113,31 @@ async function cleanUp(p) {
   const was = p.blob, set = async b => { const o = p.url; p.blob = b; p.asset = null; p.url = URL.createObjectURL(b); p.el.src = p.url; try { await p.el.decode(); } catch {} URL.revokeObjectURL(o); await keepPic(p); draw(); touch(); };
   await alone(() => set(blob)); note(`Cleaned up ${p.name}.`, () => { note(''); if (layers.includes(p)) alone(() => set(was)); });
 }
+async function combine() { // bits of several layers become one, and the layers they came from keep the rest
+  if (busy || saving || opening || layers.length < 2) return; halt(); full(false); try { await Promise.all([base, ...layers].map(p => p.el.decode())); } catch {} const r = await window.layerJoin({ base, layers: layers.map(({ id, name, el, x, y, w, h, op, on }) => ({ id, name, el, x, y, w, h, op, on })) }); if (!r) return;
+  await alone(async () => {
+    const was = [...layers], made = [], out = new Set(), fresh = (p, q) => { const n = element({ id: 'l' + next++, name: p.name, on: p.on, op: p.op, wait: p.wait || 0, ...q }); made.push(n); return n; }, slot = was.find(p => p.id === r.slot), swap = new Map();
+    for (const q of r.left) { const p = was.find(l => l.id === q.id); out.add(p); swap.set(p, q.gone ? [] : [fresh(p, { blob: q.blob, x: q.x, y: q.y, w: q.w, h: q.h })]); }
+    const used = !!r.into || (swap.has(slot) && !swap.get(slot).length), one = fresh(slot, { name: r.name, blob: r.blob, x: r.x, y: r.y, w: r.w, h: r.h, on: true, wait: used ? slot.wait || 0 : 0 }); if (r.into) { out.add(slot); swap.set(slot, [one]); } else swap.set(slot, [one, ...(swap.get(slot) || [slot])]);
+    for (const n of made) { await n.el.decode().catch(() => {}); await keepPic(n); } layers = was.flatMap(p => swap.get(p) || [p]); if (gone) clearGone(); const mine = gone = { all: [...out] }; draw(); touch();
+    note(r.into ? `Added to ${r.name}.` : `Made ${r.name}.`, () => { if (gone !== mine) return; layers = was; gone = null; made.forEach(forget); draw(); touch(); });
+  });
+}
+$('combine').onclick = combine;
 async function splitUp(p) { // one layer becomes several, in the same place in the order
   if (busy || saving || opening) return; halt(); full(false); try { await p.el.decode(); await base.el.decode(); } catch {} const w = p.el.naturalWidth, h = p.el.naturalHeight; if (!w) return note(`${p.name} could not be opened to split.`);
   const kx = w / p.w, ky = h / p.h, parts = await window.layerSplit({ name: p.name, img: p.el, under: { img: base.el, x: (base.x - p.x) * kx, y: (base.y - p.y) * ky, w: base.w * kx, h: base.h * ky } }); if (!parts || parts.length < 2 || !layers.includes(p)) return;
   await alone(async () => {
     const made = parts.map((q, n) => element({ id: 'l' + next++, name: q.name, blob: q.blob, x: p.x + q.x / kx, y: p.y + q.y / ky, w: q.w / kx, h: q.h / ky, on: p.on, op: p.op, wait: n ? 0 : p.wait || 0 })); for (const q of made) { await q.el.decode().catch(() => {}); await keepPic(q); }
-    const i = layers.indexOf(p); layers.splice(i, 1, ...made); if (gone) forget(gone.p); const mine = gone = { p, i }; draw(); touch();
+    const i = layers.indexOf(p); layers.splice(i, 1, ...made); if (gone) clearGone(); const mine = gone = { p, i }; draw(); touch();
     note(`Split into ${made.map(q => q.name).join(' and ')}.`.replace(/ and (?=.* and )/g, ', '), () => { if (gone !== mine) return; const at = layers.findIndex(q => made.includes(q)); layers = layers.filter(q => !made.includes(q)); layers.splice(at < 0 ? Math.min(i, layers.length) : at, 0, p); gone = null; made.forEach(forget); draw(); touch(); });
   });
 }
 function remove(p) {
-  const i = layers.indexOf(p); if (i < 0) return; layers.splice(i, 1); if (gone) forget(gone.p); gone = { p, i }; draw(); touch();
+  const i = layers.indexOf(p); if (i < 0) return; layers.splice(i, 1); if (gone) clearGone(); gone = { p, i }; draw(); touch();
   note(`Removed ${p.name}.`, () => { if (!gone) return; layers.splice(Math.min(gone.i, layers.length), 0, gone.p); gone = null; note(''); draw(); touch(); });
 }
+const clearGone = () => { (gone.all || [gone.p]).forEach(forget); gone = null; };
 const forget = p => { URL.revokeObjectURL(p.url); store('pics', s => s.delete(p.id)); };
 /* Slide a row left: a short slide shows Delete, a long one deletes. Up and down still scrolls the page. */
 let ajar = null; const shut = () => { if (ajar) { ajar.classList.remove('ajar'); ajar.lastElementChild.style.transform = ''; ajar = null; } };

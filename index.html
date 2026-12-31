@@ -166,9 +166,9 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 .wide-edit .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}.wide-edit .seg button{border:0;border-radius:0;padding:8px 2px;font-size:clamp(13.5px,3.9vw,15px)}.wide-edit .seg button+button{border-left:1px solid var(--line)}.wide-edit .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .wide-edit .rng{display:flex;align-items:center;gap:12px}.wide-edit .rng input{flex:1;height:36px;margin:0;accent-color:var(--film)}
 .wide-edit .go{display:flex;gap:8px}.wide-edit .go .main{flex:1}@media(max-height:520px) and (min-width:560px){.wide-edit[open]{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 330px}.wide-edit .stage{grid-area:1/1/3/2}.wide-edit .top{grid-area:1/2}.wide-edit .under{grid-area:2/2;overflow-y:auto;align-content:start}.wide-edit .seg button{font-size:14px}}
-#clean-note,#split-note{margin:0;min-height:2.9em;max-width:none}
-#split .pieces{display:flex;gap:8px;overflow-x:auto;padding:3px;margin:-3px}#split .pieces button{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;max-width:60vw}#split .pieces i{width:14px;height:14px;border-radius:50%;flex:none}#split .pieces [aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:650}
-#split .pair{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}#split .go button{flex:1}#split .rng .field{height:44px}
+#clean-note,#split-note,#join-note{margin:0;min-height:2.9em;max-width:none}
+#split .pieces,#join .pieces{display:flex;gap:8px;overflow-x:auto;padding:3px;margin:-3px}#split .pieces button,#join .pieces button{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;max-width:60vw}#split .pieces i{width:14px;height:14px;border-radius:50%;flex:none}#split .pieces [aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:650}
+#split .pair{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}#split .go button,#join .go button{flex:1}#join .go [aria-pressed=true],#join .pieces [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}#join .pieces{align-items:center}#join .pieces span{flex:none}#join-nameRow{display:grid;gap:6px}#join-nameRow[hidden]{display:none}select.field{appearance:auto;-webkit-appearance:menulist}#split .rng .field{height:44px}
 h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;padding:0;max-height:min(210px,32svh);overflow-y:auto}#playWaits li{display:grid;grid-template-columns:34px minmax(0,1fr) 44px 40px 44px;align-items:center;gap:8px;padding:4px 0}#playWaits li+li{border-top:1px solid var(--line)}#playWaits span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#playWaits output{text-align:center;color:var(--soft)}#playWaits output.set{color:var(--ink);font-weight:650}#playWaits button{padding:0;font-size:20px}#playWaits .thumb{width:34px;height:38px;object-fit:contain;border-radius:5px;background:repeating-conic-gradient(#dedada 0 25%,#fff 0 50%) 0 0/12px 12px}
 @media(orientation:landscape) and (max-height:520px) and (max-width:859px){main{padding-top:8px}#stack .work{grid-template-columns:minmax(0,1fr) minmax(290px,46%);gap:14px;align-items:start}#stack .stage{height:calc(100svh - 74px);min-height:0}#stack .hold{top:0}}
 [data-tab=stack] #install,.has[data-tab=lift] #install{display:none}
@@ -253,6 +253,7 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
       <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder, or slide a layer left to delete it.</p>
       <ol id="list"></ol>
       <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the background picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
+      <button id="combine" class="wide" hidden>Combine bits of layers</button>
       <div class="bar"><label class="pick">Add from photos<input type="file" id="morePhotos" accept="image/*" multiple></label><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div>
       <label class="sw"><input type="checkbox" id="fade" checked><span>Fade when I tap a switch</span></label>
       <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" aria-label="Fade time" min="0.5" max="15" step="0.5" value="3"></label></section>
@@ -285,6 +286,19 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 <div class="seg" id="playMode" role="group" aria-label="When it reaches the end"><button data-m="once" aria-pressed="true">Once</button><button data-m="loop" aria-pressed="false">Loop</button><button data-m="back" aria-pressed="false">Back and forth</button></div>
 <div><h3 id="waitsTitle">Pause on a layer</h3><p class="small soft" style="margin:0">Hold there before it fades.</p></div><ul id="playWaits" aria-labelledby="waitsTitle"></ul>
 <button class="main" id="play2" autofocus>Start</button></dialog>
+<dialog id="join" class="wide-edit" aria-labelledby="join-title">
+<div class="top"><button id="join-cancel">Cancel</button><b id="join-title">Combine</b><button class="main" id="join-next">Next</button></div>
+<div class="stage"><canvas id="join-view" aria-label="Your layers, to pick from"></canvas><button id="join-zfit">Fit</button></div>
+<div class="under"><p class="small soft" id="join-note" role="status"></p>
+<div class="seg" id="join-tools" role="group" aria-label="Pick with"><button data-t="part">Part</button><button data-t="whole">Whole</button><button data-t="brush">Brush</button><button data-t="unpick">Unpick</button><button data-t="move">Pan</button></div>
+<label class="rng small" id="join-sizeRow">Brush size<input type="range" id="join-size" min="6" max="120" value="28"></label>
+<div class="pieces" id="join-from" role="group" aria-label="Layers to take from"></div>
+<div class="go"><button id="join-undo">Undo</button><button id="join-only" aria-pressed="false">Picked only</button></div></div></dialog>
+<dialog id="joinBox" class="sheet" aria-labelledby="join-title2"><div class="head"><h2 id="join-title2">Where to?</h2><button id="join-back">Back</button></div>
+<label class="small" for="join-into">Put it in</label><select class="field" id="join-into"></select>
+<div id="join-nameRow"><label class="small" for="join-name">Name</label><input class="field" id="join-name" placeholder="Combined" autocomplete="off" maxlength="80" enterkeyhint="done"></div>
+<label class="sw"><input type="checkbox" id="join-copy"><span>Leave the originals as they are</span></label>
+<p class="small soft" id="join-plan" role="status" style="margin:0"></p><button class="main" id="join-done">Combine</button></dialog>
 <dialog id="layer" class="sheet" aria-labelledby="layerTitle"><h2 id="layerTitle" class="vh">Edit layer</h2>
 <div class="head"><img class="thumb" id="layerThumb" alt=""><input class="field" id="layerName" aria-label="Layer name" autocomplete="off" maxlength="80" enterkeyhint="done"><button class="main" id="layerDone" autofocus>Done</button></div>
 <div class="bar two"><button id="layerClean">Clean up</button><button id="layerSplit">Split</button><button id="layerCut">Redo cut-out</button></div><p class="small soft" id="layerCutWhy" style="margin:-4px 0 0">Redo needs the original photos, and those aren’t kept once you close the app or open a saved set.</p>
@@ -295,6 +309,7 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 <script src="core.js"></script>
 <script src="clean.js"></script>
 <script src="split.js"></script>
+<script src="join.js"></script>
 <script src="stack.js"></script>
 <script src="lift.js"></script>
 </body></html>

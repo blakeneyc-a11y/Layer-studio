@@ -438,6 +438,11 @@ function guess(cut) {
   absorb(seen * .035); alike(5);
   const order = [...live].sort((a, b) => R[a].y / R[a].n - R[b].y / R[b].n), num = new Map(order.map((r, i) => [r, i + 1])), root = k => { while (R[k].to !== k) k = R[k].to; return k; }, out = new Uint8Array(N); for (let i = 0; i < N; i++) if (area[i]) out[i] = num.get(root(area[i])); cut.area = out; cut.n = Math.max(1, order.length);
 }
+function partsOf(cut) { // each separate patch of one colour area, numbered, with crumbs joined to what they touch
+  const { W, H, area } = cut, N = W * H, part = new Uint16Array(N), size = [0], st = []; for (let s = 0; s < N; s++) { if (!area[s] || part[s] || size.length > 65000) continue; const id = size.length; size.push(0); part[s] = id; st.push(s); while (st.length) { const i = st.pop(), x = i % W; size[id]++; for (const p of [x + 1 < W ? i + 1 : i, x ? i - 1 : i, i + W < N ? i + W : i, i >= W ? i - W : i]) if (!part[p] && area[p] === area[s]) { part[p] = id; st.push(p); } } }
+  const to = size.map((_, i) => i), near = new Map(); for (let i = 0; i < N; i++) { const a = part[i]; if (!a) continue; for (const p of [(i + 1) % W ? i + 1 : i, i + W < N ? i + W : i]) { const b = part[p]; if (!b || b === a) continue; for (const [u, v] of [[a, b], [b, a]]) if (size[u] < 30 && size[v] > size[u]) { const m = near.get(u) || near.set(u, new Map()).get(u); m.set(v, (m.get(v) || 0) + 1); } } }
+  for (const [u, m] of near) to[u] = [...m].sort((a, b) => b[1] - a[1])[0][0]; const top = i => { while (to[i] !== i) i = to[i]; return i; }; for (let i = 0; i < N; i++) if (part[i]) part[i] = top(part[i]); return part;
+}
 function spread(W, H, on, seed, step, extra) { // cheapest-first from every seed at once
   const N = W * H, D = new Int32Array(N).fill(0x7fffffff), lab = new Uint8Array(N), done = new Uint8Array(N), M = 512, Q = Array.from({ length: M }, () => []); let left = 0; for (let i = 0; i < N; i++) if (seed[i]) { D[i] = 0; lab[i] = seed[i]; Q[0].push(i); left++; }
   for (let d = 0; left > 0; d++) { const q = Q[d % M]; for (let u = 0; u < q.length; u++) { const i = q[u]; left--; if (done[i] || D[i] !== d) continue; done[i] = 1; const x = i % W, y = (i / W) | 0;
@@ -670,7 +675,7 @@ function psd(base, layer, w, h) {                  // two layers, full canvas: b
   return new Blob(parts, { type: 'image/vnd.adobe.photoshop' });
 }
 
-if (module) module.exports = { splitOpen, splitLabel, splitCut, tidy, detect, compose, verify, blockNoise, components, distance, windows, localMovement, align, resample, exposure, analyse, finish, png, psd };
+if (module) module.exports = { partsOf, splitOpen, splitLabel, splitCut, tidy, detect, compose, verify, blockNoise, components, distance, windows, localMovement, align, resample, exposure, analyse, finish, png, psd };
 else {
   let job = null, last = null, pics = null, cut = null;
   self.onmessage = async ({ data: m }) => {
@@ -678,6 +683,8 @@ else {
     try {
       if (m.t === 'tidy') { const L = new Uint8ClampedArray(m.px), gone = tidy(L, m.w, m.h); return say('tidy', { px: L.buffer, gone }, [L.buffer]); }
       if (m.t === 'splitOpen') { cut = splitOpen(new Uint8ClampedArray(m.px), m.w, m.h); return say('splitOpen', { W: cut.W, H: cut.H, n: cut.n, on: cut.on.slice().buffer }); }
+      if (m.t === 'partOpen') { const c = splitOpen(new Uint8ClampedArray(m.px), m.w, m.h); return say('partOpen', { W: c.W, H: c.H, part: partsOf(c).buffer }); }
+      if (m.t === 'partCut') { const parts = []; for (const p of splitCut({ px: new Uint8ClampedArray(m.px), w: m.w, h: m.h, W: m.W, H: m.H }, new Uint8Array(m.lab))) { parts.push({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, blob: await png(p.px, p.w, p.h, true) }); p.px = null; } return say('partCut', { parts }); }
       if (m.t === 'splitLabel') { cut.lab = splitLabel(cut, new Uint8Array(m.marks), m.auto); return say('splitLabel', { lab: cut.lab.slice().buffer }); }
       if (m.t === 'splitCut') { const parts = []; for (const p of splitCut(cut, cut.lab)) { parts.push({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, blob: await png(p.px, p.w, p.h, true) }); p.px = null; } return say('splitCut', { parts }); }
       if (m.t === 'load') pics = { src: new Uint8ClampedArray(m.src), sw: m.sw, sh: m.sh, base: new Uint8ClampedArray(m.base), w: m.w, h: m.h };
