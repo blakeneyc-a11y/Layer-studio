@@ -17,9 +17,15 @@ function commit() { if (step && step.size) { steps.push(step); redone = []; let 
 function put(s) { const back = new Map(); for (const [k, t] of s) { const x = k % 100000 * TILE, y = Math.floor(k / 100000) * TILE; back.set(k, cx.getImageData(x, y, t.width, t.height)); cx.putImageData(t, x, y); } stale = true; return back; }
 const undo = () => { if (steps.length && !busy && !stroke) { redone.push(put(steps.pop())); say(''); tools(); draw(); } }, redo = () => { if (redone.length && !busy && !stroke) { steps.push(put(redone.pop())); say(''); tools(); draw(); } };
 
+/* ---------- the brush sits above a finger, so the finger doesn't cover it; a mouse or pencil works right at its tip ---------- */
+const touchy = matchMedia('(any-pointer:coarse)').matches; $('gapRow').hidden = !touchy; try { const g = localStorage.getItem('layer-gap'); if (g !== null) $('gap').value = g; } catch {}
+const lift = () => { const g = touchy ? +$('gap').value : 0; return g + $('size').value / 2 * Math.min(1, g / 20); }; // screen px from the fingertip to the middle of the brush: the gap is measured from the brush's edge
+let demo = 0; const show = () => { clearTimeout(demo); demo = setTimeout(() => { demo = 0; draw(); }, 1500); draw(); }; // moving a slider shows the brush and a fingertip for a moment
+$('size').oninput = show; $('gap').oninput = () => { try { localStorage.setItem('layer-gap', $('gap').value); } catch {} say(''); show(); };
+
 /* ---------- words and buttons ---------- */
-const HELP = { erase: 'Rub out anything that shouldn’t be there. Pinch to zoom in for fine edges.', back: 'Paint over a part to bring it back.', tap: 'Tap a shadow, smudge or stray bit to take it off whole.', move: 'Drag to move around, pinch to zoom.' };
-const say = t => { $('note').textContent = t || HELP[tool]; };
+const HELP = { erase: 'Rub out anything that shouldn’t be there. Pinch to zoom in for fine edges.', back: 'Paint over a part to bring it back.', eraseUp: 'The brush sits just above your finger. Pinch to zoom in for fine edges.', backUp: 'Paint over a part to bring it back. The brush sits just above your finger.', tap: 'Tap a shadow, smudge or stray bit to take it off whole.', move: 'Drag to move around, pinch to zoom.' };
+const say = t => { $('note').textContent = t || (lift() && HELP[tool + 'Up']) || HELP[tool]; };
 function tools() {
   for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.t === tool); for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.v === look);
   $('undo').disabled = busy || !steps.length; $('redo').disabled = busy || !redone.length; $('auto').disabled = $('done').disabled = busy; $('sizeRow').style.visibility = tool === 'erase' || tool === 'back' ? '' : 'hidden'; view.style.cursor = tool === 'move' ? 'grab' : tool === 'tap' ? 'pointer' : 'crosshair';
@@ -29,7 +35,7 @@ $('views').onclick = e => { const v = e.target.dataset.v; if (v) { look = v; too
 $('undo').onclick = undo; $('redo').onclick = redo;
 
 /* ---------- drawing ---------- */
-function fit() { const r = view.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); view.width = Math.max(1, Math.round(r.width * d)); view.height = Math.max(1, Math.round(r.height * d)); const m = 14 * d, s = Math.min((view.width - 2 * m) / W, (view.height - 2 * m) / H); cam = { s, fit: s, d, x: (view.width - W * s) / 2, y: (view.height - H * s) / 2 }; }
+function fit() { const r = view.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); view.width = Math.max(1, Math.round(r.width * d)); view.height = Math.max(1, Math.round(r.height * d)); const m = 14 * d, under = Math.max(0, $('note').getBoundingClientRect().bottom - r.bottom), low = Math.max(0, lift() - 14 - ($('note').getBoundingClientRect().left < r.right ? under : 0)) * d, s = Math.min((view.width - 2 * m) / W, (view.height - 2 * m - low) / H); cam = { s, fit: s, d, x: (view.width - W * s) / 2, y: (view.height - low - H * s) / 2 }; } // low: room for a finger under the bottom edge
 function keep() { const lim = (p, size, room) => { const e = room * .5; return Math.min(room - e + 0, Math.max(e - size, p)); }; cam.x = lim(cam.x, W * cam.s, view.width); cam.y = lim(cam.y, H * cam.s, view.height); }
 function zoom(f, x, y) { const s = Math.min(Math.max(cam.s * f, cam.fit * .8), Math.max(12, cam.fit * 6)); cam.x = x - (x - cam.x) * s / cam.s; cam.y = y - (y - cam.y) * s / cam.s; cam.s = s; keep(); draw(); }
 function traces() { // every pixel the layer has, faint ones made obvious
@@ -40,7 +46,8 @@ let queued = false; const draw = () => { if (!queued) { queued = true; requestAn
 function paint() {
   queued = false; if (!cur) return; vx.setTransform(1, 0, 0, 1, 0, 0); vx.clearRect(0, 0, view.width, view.height); vx.setTransform(cam.s, 0, 0, cam.s, cam.x, cam.y); vx.imageSmoothingEnabled = cam.s < 3; vx.imageSmoothingQuality = 'high';
   if (look === 'traces') { vx.fillStyle = '#fff'; vx.fillRect(0, 0, W, H); vx.drawImage(traces(), 0, 0, W, H); } else { if (look === 'base' && under) vx.drawImage(under.img, under.x, under.y, under.w, under.h); vx.drawImage(cur, 0, 0); }
-  vx.setTransform(1, 0, 0, 1, 0, 0); if (stroke) { const [x, y] = stroke.at; vx.beginPath(); vx.arc(x, y, stroke.r * cam.s, 0, 7); vx.lineWidth = 2 * cam.d; vx.strokeStyle = '#fff'; vx.stroke(); vx.lineWidth = cam.d; vx.strokeStyle = '#111'; vx.stroke(); }
+  vx.setTransform(1, 0, 0, 1, 0, 0); const ring = (x, y, r) => { vx.beginPath(); vx.arc(x, y, r, 0, 7); vx.lineWidth = 3.5 * cam.d; vx.strokeStyle = '#fff'; vx.stroke(); vx.lineWidth = 1.5 * cam.d; vx.strokeStyle = '#111'; vx.stroke(); };
+  if (stroke) ring(...stroke.at, stroke.r * cam.s); else if (demo) { const x = view.width / 2, y = view.height / 2, u = lift() * cam.d; if (touchy) { vx.beginPath(); vx.arc(x, y + u / 2, 22 * cam.d, 0, 7); vx.fillStyle = 'rgba(255,255,255,.6)'; vx.fill(); vx.lineWidth = cam.d; vx.strokeStyle = 'rgba(0,0,0,.45)'; vx.stroke(); } ring(x, y - u / 2, $('size').value / 2 * cam.d); }
 }
 
 /* ---------- the brush ---------- */
@@ -51,7 +58,7 @@ function stamp(x, y, r, back) {
   if (back) { const [c, t] = stroke.pad && stroke.pad[0].width === n ? stroke.pad : (stroke.pad = canvas(n, n)); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, n, n); t.drawImage(old, -x0, -y0); t.setTransform(1, 0, 0, 1, -x0, -y0); t.globalCompositeOperation = 'destination-in'; t.fillStyle = soft(t); t.fillRect(x0, y0, n, n); cx.globalCompositeOperation = 'lighter'; cx.drawImage(c, x0, y0); }
   cx.globalCompositeOperation = 'source-over'; stale = true;
 }
-function rub(p) { const [x1, y1] = img(p), [x0, y0] = stroke.last || [x1, y1], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(.5, stroke.r / 4))); for (let i = 1; i <= n; i++) stamp(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, stroke.r, tool === 'back'); stroke.last = [x1, y1]; stroke.at = p; }
+function rub(q) { const p = [q[0], q[1] - stroke.up], [x1, y1] = img(p), [x0, y0] = stroke.last || [x1, y1], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(.5, stroke.r / 4))); for (let i = 1; i <= n; i++) stamp(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, stroke.r, tool === 'back'); stroke.last = [x1, y1]; stroke.at = p; }
 
 /* ---------- tap to take off ----------
    On something faint: everything faint joined to it goes, and solid parts stay. On something solid: that separate piece goes. */
@@ -83,9 +90,10 @@ $('auto').onclick = () => {
 /* ---------- fingers, mouse, keys ---------- */
 const ptr = new Map(); let pinch = null, tap = null;
 const pos = e => { const r = view.getBoundingClientRect(), k = view.width / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; }, img = ([x, y]) => [(x - cam.x) / cam.s, (y - cam.y) / cam.s];
-view.addEventListener('pointerdown', e => { if (!cur || busy || e.button > 0) return; e.preventDefault(); const p = pos(e); ptr.set(e.pointerId, p); try { view.setPointerCapture(e.pointerId); } catch {}
+const down = e => { if (!cur || busy || e.button > 0) return; e.preventDefault(); const p = pos(e); ptr.set(e.pointerId, p); try { view.setPointerCapture(e.pointerId); } catch {}
   if (ptr.size > 1) { if (stroke) { put(step); step = null; stroke = null; } tap = null; const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; return draw(); } // a second finger means zoom, so the mark it started is undone
-  if (tool === 'erase' || tool === 'back') { begin(); stroke = { r: $('size').value / 2 * cam.d / cam.s, at: p }; rub(p); draw(); } else if (tool === 'tap') tap = p; });
+  if (tool === 'erase' || tool === 'back') { begin(); clearTimeout(demo); demo = 0; stroke = { r: $('size').value / 2 * cam.d / cam.s, at: p, up: e.pointerType === 'touch' ? lift() * cam.d : 0 }; rub(p); draw(); } else if (tool === 'tap') tap = p; };
+view.addEventListener('pointerdown', down); $('note').addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && lift() && (tool === 'erase' || tool === 'back')) down(e); }); // starting just under the picture reaches its bottom edge
 view.addEventListener('pointermove', e => { const q = ptr.get(e.pointerId); if (!q) return; const p = pos(e); ptr.set(e.pointerId, p);
   if (pinch) { if (ptr.size < 2) return; const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; cam.x += m[0] - pinch.m[0]; cam.y += m[1] - pinch.m[1]; zoom(d / Math.max(1, pinch.d), ...m); pinch = { d, m }; return; }
   if (stroke) { const c = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const v of c.length ? c : [e]) rub(pos(v)); draw(); } else if (tap && Math.hypot(p[0] - tap[0], p[1] - tap[1]) > 10 * cam.d) tap = null; else if (tool === 'move') { cam.x += p[0] - q[0]; cam.y += p[1] - q[1]; keep(); draw(); } });
