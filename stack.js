@@ -78,15 +78,15 @@ function show(p, on) { settle(); halt(); p.on = on; p.el.style.transitionDuratio
 const ICON = { grip: '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M2 4h12v2H2zM2 9h12v2H2zM2 14h12v2H2z"/></svg>' };
 const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function list() {
-  const ol = $('list'); ol.textContent = ''; $('chips').textContent = '';
+  const ol = $('list'); ol.textContent = ''; ajar = null; $('chips').textContent = '';
   for (const p of layers) { p.chip = make('button', { textContent: p.name, onclick: () => show(p, !p.on) }); p.chip.setAttribute('aria-pressed', p.on); $('chips').append(p.chip); }
   layers.forEach((p, i) => {
     const li = make('li', {}), grip = make('button', { className: 'grip', innerHTML: ICON.grip }), box = make('input', { type: 'checkbox', checked: p.on }), go = make('button', { className: 'edit', textContent: 'Edit', onclick: () => edit(p) });
     const tap = make('button', { className: 'tap', tabIndex: -1, onclick: () => edit(p) }, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name })); tap.setAttribute('aria-hidden', 'true'); // the same as Edit, only bigger
     grip.setAttribute('aria-label', `Move ${p.name}. Drag, or use the up and down arrow keys`); go.setAttribute('aria-label', `Edit ${p.name}`); box.setAttribute('aria-label', `Show ${p.name}`);
     p.box = box; box.setAttribute('role', 'switch'); box.onchange = () => show(p, box.checked);
-    li.append(make('div', { className: 'row' }, grip, tap, go, make('label', { className: 'sw' }, box)));
-    grip.onkeydown = e => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
+    const row = make('div', { className: 'row' }, grip, tap, go, make('label', { className: 'sw' }, box)), del = make('button', { className: 'wipe main', tabIndex: -1, onclick: () => remove(p) }, make('span', { textContent: 'Delete' })); del.setAttribute('aria-label', `Delete ${p.name}`); li.append(del, row); swipe(li, row, p);
+    grip.onkeydown = e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return remove(p); } const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
     grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
   });
   $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; if (editing) panel();
@@ -123,10 +123,26 @@ async function splitUp(p) { // one layer becomes several, in the same place in t
   });
 }
 function remove(p) {
-  const i = layers.indexOf(p); layers.splice(i, 1); if (gone) forget(gone.p); gone = { p, i }; draw(); touch();
+  const i = layers.indexOf(p); if (i < 0) return; layers.splice(i, 1); if (gone) forget(gone.p); gone = { p, i }; draw(); touch();
   note(`Removed ${p.name}.`, () => { if (!gone) return; layers.splice(Math.min(gone.i, layers.length), 0, gone.p); gone = null; note(''); draw(); touch(); });
 }
 const forget = p => { URL.revokeObjectURL(p.url); store('pics', s => s.delete(p.id)); };
+/* Slide a row left: a short slide shows Delete, a long one deletes. Up and down still scrolls the page. */
+let ajar = null; const shut = () => { if (ajar) { ajar.classList.remove('ajar'); ajar.lastElementChild.style.transform = ''; ajar = null; } };
+document.addEventListener('pointerdown', e => { if (ajar && !ajar.contains(e.target)) shut(); }, true);
+function swipe(li, row, p) {
+  const SHOW = 92; let id = null, x0 = 0, y0 = 0, from = 0, x = 0, on = false, mute = false;
+  row.addEventListener('pointerdown', e => { mute = false; if (id !== null || e.button > 0 || e.target.closest('.grip')) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; from = x = ajar === li ? -SHOW : 0; on = false; });
+  row.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!on) { if (Math.hypot(dx, dy) < 10) return; if (Math.abs(dx) < Math.abs(dy) * 1.3 || (dx > 0 && !from)) { id = null; return; } on = mute = true; if (ajar !== li) shut(); li.classList.add('slide'); try { row.setPointerCapture(id); } catch {} }
+    x = Math.max(-li.clientWidth, Math.min(0, from + dx)); row.style.transform = `translateX(${x}px)`; li.classList.toggle('sure', -x > li.clientWidth * .55); });
+  const end = e => { if (e.pointerId !== id) return; id = null; if (!on) return; li.classList.remove('slide', 'sure'); setTimeout(() => { mute = false; }, 350);
+    if (e.type === 'pointerup' && -x > li.clientWidth * .55) { li.classList.add('ajar'); row.style.transform = 'translateX(-100%)'; setTimeout(() => remove(p), 170); }
+    else if (e.type === 'pointerup' && -x > SHOW * .5) { li.classList.add('ajar'); ajar = li; row.style.transform = `translateX(${-SHOW}px)`; }
+    else { ajar = li; shut(); } };
+  for (const t of ['pointerup', 'pointercancel']) row.addEventListener(t, end);
+  row.addEventListener('dragstart', e => e.preventDefault()); row.addEventListener('click', e => { if (!mute && ajar !== li) return; e.preventDefault(); e.stopPropagation(); if (!mute) shut(); mute = false; }, true); // the end of a slide is not a tap, and a tap on an open row only closes it
+}
 function dragRow(e, li, p) {
   halt();
   if (e.button > 0) return; e.preventDefault(); const g = e.currentTarget, ol = $('list'); try { g.setPointerCapture(e.pointerId); } catch {}
