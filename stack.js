@@ -2,7 +2,8 @@
 {
 const $ = id => document.getElementById(id), doll = $('doll'), stage = $('stage');
 let base = null, layers = [], current = null, dirty = false, cam = { s: 1, x: 0, y: 0, fit: 1 }, next = 1, gone = null, busy = 0;   // layers[0] is the front
-const note = (t, undo) => { const n = $('note'); n.textContent = t || ''; if (undo) { const b = document.createElement('button'); b.className = 'link small'; b.style.marginLeft = '8px'; b.textContent = 'Undo'; b.onclick = undo; n.append(b); } };
+let editing = null;
+const note = (t, undo) => { const n = $('note'); n.textContent = $('firstNote').textContent = t || ''; if (undo) { const b = document.createElement('button'); b.className = 'link small'; b.style.marginLeft = '8px'; b.textContent = 'Undo'; b.onclick = undo; n.append(b); } };
 
 /* ---------- keeping things in this browser ---------- */
 const db = new Promise(res => { try { const r = indexedDB.open('layer-stacker', 2); r.onupgradeneeded = () => { for (const n of ['pics', 'meta', 'sets', 'setpics']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }; r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => res(null); } catch { res(null); } });
@@ -29,7 +30,7 @@ const tidy = f => (typeof f === 'string' ? f : f.name || 'Picture').replace(/\.[
 function element(p) { p.url = p.url || URL.createObjectURL(p.blob); p.el = new Image(); p.el.alt = ''; p.el.draggable = false; p.el.src = p.url; return p; }
 
 async function setBase(file, im) {
-  const w = im.naturalWidth, h = im.naturalHeight, old = base; base = element({ id: 'base', name: old ? old.name : 'Base', blob: file, x: 0, y: 0, w, h, on: true, op: 1 });
+  const w = im.naturalWidth, h = im.naturalHeight, old = base; base = element({ id: 'base', name: old ? old.name : 'Background', blob: file, x: 0, y: 0, w, h, on: true, op: 1 });
   if (old) { URL.revokeObjectURL(old.url); const kx = w / old.w, ky = h / old.h; if (kx !== 1 || ky !== 1) for (const l of layers) { l.x *= kx; l.w *= kx; l.y *= ky; l.h *= ky; } }
   await keepPic(base);
 }
@@ -50,7 +51,7 @@ async function take(files, want) {
     for (const g of got) URL.revokeObjectURL(g.url); layers = [...fresh, ...layers];
     if (base) { draw(); if (first) fit(); touch(); }
     const odd = fresh.filter(l => l.odd).length;
-    note([fresh.length ? `Added ${fresh.length} ${fresh.length === 1 ? 'layer' : 'layers'}.` : '', solid.length ? `${solid.join(', ')} has no see-through parts, so it covers everything beneath it.` : '', odd ? `${odd} ${odd === 1 ? 'is a different shape from the base and was' : 'are a different shape from the base and were'} centred.` : '', ...bad].filter(Boolean).join(' '));
+    note([fresh.length ? `Added ${fresh.length} ${fresh.length === 1 ? 'layer' : 'layers'}. Tap one to edit it.` : '', solid.length ? `${solid.join(', ')} has no see-through parts, so it covers everything beneath it.` : '', odd ? `${odd} ${odd === 1 ? 'is a different shape from the background and was' : 'are a different shape from the background and were'} centred.` : '', ...bad].filter(Boolean).join(' '));
   } catch (e) { note(e.message || 'That did not work.'); }
   busy = 0;
 }
@@ -58,34 +59,44 @@ async function take(files, want) {
 /* ---------- the stack ---------- */
 function draw() {
   halt();
-  $('first').hidden = $('lead').hidden = !!base; $('work').hidden = !base; if (!base) return;
+  $('first').hidden = !!base; if (!base) $('tab-stack').textContent = 'Layers'; $('work').hidden = !base; if (!base) return;
   const want = [base, ...[...layers].reverse()]; // back to front
   want.forEach((p, i) => { const s = p.el.style; s.left = p.x + 'px'; s.top = p.y + 'px'; s.width = p.w + 'px'; s.height = p.h + 'px'; s.zIndex = i; if (p.el.parentNode !== doll) { s.transitionDuration = '0s'; s.opacity = p.on ? p.op : 0; doll.append(p.el); } });
   for (const e of [...doll.children]) if (!want.some(p => p.el === e)) e.remove();
   doll.style.width = base.w + 'px'; doll.style.height = base.h + 'px'; $('baseThumb').src = base.url; if (document.activeElement !== $('baseName')) $('baseName').value = base.name; list();
 }
 function show(p, on) { halt(); p.on = on; p.el.style.transitionDuration = ($('fade').checked ? +$('secs').value : 0) + 's'; p.el.style.opacity = on ? p.op : 0; if (p.box) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); playBar(); remember(); }
-const ICON = { grip: '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M2 4h12v2H2zM2 9h12v2H2zM2 14h12v2H2z"/></svg>', more: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg>' };
+const ICON = { grip: '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M2 4h12v2H2zM2 9h12v2H2zM2 14h12v2H2z"/></svg>' };
 const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function list() {
   const ol = $('list'); ol.textContent = ''; $('chips').textContent = '';
   for (const p of layers) { p.chip = make('button', { textContent: p.name, onclick: () => show(p, !p.on) }); p.chip.setAttribute('aria-pressed', p.on); $('chips').append(p.chip); }
   layers.forEach((p, i) => {
-    const li = make('li', {}), grip = make('button', { className: 'grip', innerHTML: ICON.grip }), name = make('input', { className: 'name', value: p.name, autocomplete: 'off', maxLength: 80, enterKeyHint: 'done' }), more = make('button', { className: 'more', innerHTML: ICON.more }), box = make('input', { type: 'checkbox', checked: p.on });
-    const label = () => { grip.setAttribute('aria-label', `Move ${p.name}. Drag, or use the up and down arrow keys`); name.setAttribute('aria-label', 'Layer name'); more.setAttribute('aria-label', `More for ${p.name}`); box.setAttribute('aria-label', `Show ${p.name}`); }; label(); more.setAttribute('aria-expanded', !!p.open);
+    const li = make('li', {}), grip = make('button', { className: 'grip', innerHTML: ICON.grip }), box = make('input', { type: 'checkbox', checked: p.on }), go = make('button', { className: 'edit', textContent: 'Edit', onclick: () => edit(p) });
+    const tap = make('button', { className: 'tap', tabIndex: -1, onclick: () => edit(p) }, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name })); tap.setAttribute('aria-hidden', 'true'); // the same as Edit, only bigger
+    grip.setAttribute('aria-label', `Move ${p.name}. Drag, or use the up and down arrow keys`); go.setAttribute('aria-label', `Edit ${p.name}`); box.setAttribute('aria-label', `Show ${p.name}`);
     p.box = box; box.setAttribute('role', 'switch'); box.onchange = () => show(p, box.checked);
-    name.oninput = () => { p.name = name.value.trim() || 'Layer'; p.chip.textContent = p.name; label(); touch(); }; name.onblur = () => { name.value = p.name; }; name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
-    li.append(make('div', { className: 'row' }, grip, make('img', { className: 'thumb', src: p.url, alt: '' }), name, more, make('label', { className: 'sw' }, box)));
-    const out = make('output', { textContent: Math.round(p.op * 100) + '%' }), op = make('input', { type: 'range', min: 0, max: 100, value: Math.round(p.op * 100) }); op.setAttribute('aria-label', `Strength of ${p.name}`);
-    op.oninput = () => { halt(); p.op = op.value / 100; out.textContent = op.value + '%'; p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
-    const up = make('button', { textContent: 'Forward', disabled: i === 0, onclick: () => shift(i, i - 1) }), down = make('button', { textContent: 'Back', disabled: i === layers.length - 1, onclick: () => shift(i, i + 1) }), fix = make('button', { textContent: 'Clean up', onclick: () => cleanUp(p) }), del = make('button', { textContent: 'Remove', onclick: () => remove(p) });
-    const det = make('div', { className: 'det', hidden: !p.open }, make('label', { className: 'rng small' }, make('span', {}, 'Strength ', out), op), make('div', { className: 'bar' }, fix, up, down, del)); li.append(det);
-    more.onclick = () => { p.open = !p.open; det.hidden = !p.open; more.setAttribute('aria-expanded', p.open); };
+    li.append(make('div', { className: 'row' }, grip, tap, go, make('label', { className: 'sw' }, box)));
     grip.onkeydown = e => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
     grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
   });
-  playBar(); $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add as many as you need; you can pick several at once.' })));
+  $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; if (editing) panel();
+  playBar(); $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add some from photos, or pick cut-outs you already have.' })));
 }
+/* ---------- one layer's own panel ---------- */
+function panel() { // fill it in from the layer as it is now
+  const p = editing, i = layers.indexOf(p); if (i < 0) { $('layer').close(); return; } $('layerThumb').src = p.url; $('layerTitle').textContent = `Edit ${p.name}`; if (document.activeElement !== $('layerName')) $('layerName').value = p.name;
+  $('layerShow').checked = p.on; $('layerOp').value = Math.round(p.op * 100); $('layerOpOut').textContent = Math.round(p.op * 100) + '%'; $('layerUp').disabled = i === 0; $('layerDown').disabled = i === layers.length - 1; $('layerCut').hidden = !(window.layerLift && window.layerLift.has(p.id));
+}
+function edit(p) { halt(); editing = p; panel(); if (innerWidth < 860) stage.scrollIntoView({ block: 'start' }); $('layer').showModal(); $('layerDone').focus(); }
+$('layer').onclose = () => { editing = null; }; $('layer').onclick = e => { if (e.target === $('layer')) $('layer').close(); }; $('layerDone').onclick = () => $('layer').close();
+$('layerName').oninput = () => { editing.name = $('layerName').value.trim() || 'Layer'; list(); touch(); }; $('layerName').onkeydown = e => { if (e.key === 'Enter') $('layerName').blur(); };
+$('layerShow').onchange = () => show(editing, $('layerShow').checked);
+$('layerOp').oninput = () => { const p = editing; halt(); p.op = $('layerOp').value / 100; $('layerOpOut').textContent = $('layerOp').value + '%'; p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
+$('layerUp').onclick = () => { const i = layers.indexOf(editing); shift(i, i - 1); }; $('layerDown').onclick = () => { const i = layers.indexOf(editing); shift(i, i + 1); };
+for (const [id, f] of [['layerClean', cleanUp], ['layerDel', remove], ['layerCut', p => { go('lift'); window.layerLift.adjust(p.id); }]]) $(id).onclick = () => { const p = editing; $('layer').close(); editing = null; f(p); };
+$('fromPhotos').onclick = $('morePhotos').onclick = () => go('lift');
+
 function shift(a, b) { if (b < 0 || b >= layers.length) return false; layers.splice(b, 0, ...layers.splice(a, 1)); draw(); touch(); return true; }
 async function cleanUp(p) {
   if (busy || saving || opening) return; halt(); full(false); try { await p.el.decode(); await base.el.decode(); } catch {} const w = p.el.naturalWidth, h = p.el.naturalHeight; if (!w) return note(`${p.name} could not be opened to clean.`);
@@ -164,7 +175,7 @@ stage.addEventListener('pointerdown', calm, true); stage.addEventListener('point
 const words = () => { $('secsOut').textContent = (+$('secs').value).toFixed(1).replace('.0', '') + ' s'; $('secsRow').hidden = !$('fade').checked; }; words();
 $('fade').onchange = $('secs').oninput = () => { words(); remember(); };
 $('allOn').onclick = () => layers.forEach(l => show(l, true)); $('allOff').onclick = () => layers.forEach(l => show(l, false));
-$('baseName').oninput = () => { base.name = $('baseName').value.trim() || 'Base'; touch(); };
+$('baseName').oninput = () => { base.name = $('baseName').value.trim() || 'Background'; touch(); };
 for (const [id, want] of [['fileFirst'], ['fileLayers'], ['fileBase', 'base']]) $(id).onchange = e => { const f = [...e.target.files]; e.target.value = ''; take(f, want); };
 document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); }); document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); }); document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (!$('stack').hidden) take(e.dataTransfer.files); });
 document.addEventListener('keydown', e => { if ($('stack').hidden) return; if (e.key === 'Escape') { full(false); $('pic')?.remove(); } if (/^[1-9]$/.test(e.key) && !e.target.matches('.name,.field') && layers[e.key - 1]) show(layers[e.key - 1], !layers[e.key - 1].on); });
@@ -177,7 +188,7 @@ $('save').onclick = async () => {
     for (const p of [base, ...[...layers].reverse()]) if (seen.get(p) > 0) { x.globalAlpha = seen.get(p); await p.el.decode().catch(() => {}); x.drawImage(p.el, p.x, p.y, p.w, p.h); }
     const blob = await toBlob(c), name = (($('setName').value.trim() || base.name || 'picture').replace(/[^\w -]+/g, '') || 'picture') + '.png'; c.width = c.height = 0;
     if (downloads) try { note('Choose where to save it.'); await downloads.save({ filename: name, data: blob }); return note(`Saved ${name}.${k < 1 ? ' It was made a little smaller, because this phone can’t save a picture that large.' : ''}`); } catch (e) { if (e.code === 'declined') return note('Not saved.'); if (e.code === 'rate_limited') return note('A save is already open. Finish that one first.'); }
-    const im = new Image(); im.src = URL.createObjectURL(blob); im.alt = 'The stacked picture'; im.style = 'flex:1;min-height:0;object-fit:contain'; const shut = make('button', { textContent: 'Close', onclick: () => { URL.revokeObjectURL(im.src); $('pic').remove(); } });
+    const im = new Image(); im.src = URL.createObjectURL(blob); im.alt = 'The finished picture'; im.style = 'flex:1;min-height:0;object-fit:contain'; const shut = make('button', { textContent: 'Close', onclick: () => { URL.revokeObjectURL(im.src); $('pic').remove(); } });
     document.body.append(make('div', { id: 'pic', style: 'position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px' }, make('p', { style: 'margin:0', textContent: 'On a phone, press and hold the picture and choose Save to Photos. On a computer, right-click it and choose Save image.' }), im, shut)); shut.focus(); note('');
   } catch (e) { note(e.message || 'The picture could not be made.'); }
 };
@@ -245,14 +256,14 @@ async function saveSet(asNew) {
       const tb = { buf: await thumb.arrayBuffer(), type: thumb.type }; await store('setpics', s => s.put(tb, `${id}/t`)); shots.delete(id); current = { id, where: 'local' }; await readLocal(); setNote(HOME ? `Saved “${title}” with ${stack.length} ${stack.length === 1 ? 'layer' : 'layers'}.` : `Saved “${title}” in this browser only.`);
     }
     dirty = false; ok = true; remember();
-  } catch (e) { const full = e.code === 'quota_or_state' || e.code === 'quota_exceeded'; setNote(full ? 'Your set storage is full. Delete a set you no longer need, then save again.' : e.code ? 'The set could not be saved just now. Your stack is still here, so try again in a moment.' : e.message || 'The set could not be saved.'); }
+  } catch (e) { const full = e.code === 'quota_or_state' || e.code === 'quota_exceeded'; setNote(full ? 'Your set storage is full. Delete a set you no longer need, then save again.' : e.code ? 'The set could not be saved just now. Your layers are still here, so try again in a moment.' : e.message || 'The set could not be saved.'); }
   saving = false; bar(); drawShelf(); return ok;
 }
 $('saveSet').onclick = () => saveSet(false); $('saveNew').onclick = () => saveSet(true);
 
 function ask(text, options) { return new Promise(res => { const d = $('ask'); let out = null; $('askText').textContent = text; $('askBar').replaceChildren(...options.map(([label, value, main]) => make('button', { textContent: label, className: main ? 'main' : '', onclick: () => { out = value; d.close(); } }))); d.onclose = () => res(out); d.showModal(); }); }
 async function safe() { // never lose an unsaved stack without asking
-  if (!base || !dirty) return true; const a = await ask(current ? 'Save the changes to this set first?' : 'Save this stack as a set first?', [['Save', 'save', true], ['Don’t save', 'skip'], ['Cancel', null]]); return a === 'save' ? saveSet(false) : a === 'skip';
+  if (!base || !dirty) return true; const a = await ask(current ? 'Save the changes to this set first?' : 'Save these layers as a set first?', [['Save', 'save', true], ['Don’t save', 'skip'], ['Cancel', null]]); return a === 'save' ? saveSet(false) : a === 'skip';
 }
 async function empty() { halt(); lastRun = null; clearTimeout(timer); timer = 0; for (const p of [base, ...layers]) if (p) URL.revokeObjectURL(p.url); base = null; layers = []; gone = null; current = null; dirty = false; doll.textContent = ''; $('setName').value = ''; setNote(''); await store('pics', s => s.clear()); try { localStorage.removeItem('layer-doll'); } catch {} await store('meta', s => s.clear()); draw(); bar(); drawShelf(); }
 async function getPic(s, pic) {
@@ -277,8 +288,8 @@ async function dropSet(s) {
 async function renameSet(s, name) { try { if (s.where === 'cloud') await cloud.col.doc(s.id).update({ name }); else { const { where, ...x } = s; await store('sets', q => q.put({ ...x, name }, s.id)); await readLocal(); } if (current && current.id === s.id && !dirty) $('setName').value = name; } catch { $('setsLead').textContent = 'That name could not be saved just now.'; } }
 async function shot(s, img) { if (s.where === 'cloud') { img.src = '/_blob/' + s.thumb; return; } if (!shots.has(s.id)) { try { shots.set(s.id, URL.createObjectURL(await getPic(s, s.id + '/t'))); } catch { return; } } img.src = shots.get(s.id); }
 function drawShelf() {
-  if (opening) return; const list = all(), ul = $('shelf'), typing = ul.contains(document.activeElement) && document.activeElement.matches('.field'); bar(); $('tab-sets').textContent = list.length ? `Sets (${list.length})` : 'Sets';
-  $('setsLead').textContent = list.length ? 'Tap a set to open it in Stack.' : cloudState === 'wait' ? 'Looking for your saved sets…' : 'No saved sets yet. Build a stack, name it and press Save set, and it will show up here.';
+  if (opening) return; const list = all(), ul = $('shelf'), typing = ul.contains(document.activeElement) && document.activeElement.matches('.field'); bar(); $('tab-sets').textContent = list.length ? `Saved (${list.length})` : 'Saved';
+  $('setsLead').textContent = list.length ? 'Tap a set to open it.' : cloudState === 'wait' ? 'Looking for your saved sets…' : 'Nothing saved yet. In Layers, scroll to Save and press Save set. It will show up here.';
   $('setsWhere').textContent = cloudState === 'none' ? HOME ? 'Sets and pictures are kept on this device only. Deleting the app deletes them.' : 'Sets are being kept in this browser only.' : cloudState === 'slow' || cloudState === 'lost' ? 'Your saved sets can’t be reached right now, so this list may be out of date.' : 'Saving a set stores its pictures privately with this app in your Claude account, so you can open it on any device where you’re signed in.';
   if (typing) return; ul.replaceChildren(...list.map(s => { const im = make('img', { alt: '', loading: 'lazy' }); shot(s, im); const open = make('button', { className: 'open', onclick: () => openSet(s) }, im); open.setAttribute('aria-label', `Open ${s.name}`); const name = make('input', { className: 'field', value: s.name, maxLength: 80, autocomplete: 'off', enterKeyHint: 'done' }); name.setAttribute('aria-label', 'Set name'); name.onkeydown = e => { if (e.key === 'Enter') name.blur(); }; name.onblur = () => { const v = name.value.trim(); if (!v) name.value = s.name; else if (v !== s.name) { s.name = v; renameSet(s, v); } setTimeout(drawShelf, 0); };
     const n = s.layers.length, del = make('button', { textContent: 'Delete', className: 'small', onclick: () => dropSet(s) }); del.setAttribute('aria-label', `Delete ${s.name}`); return make('li', { className: 'card' }, open, name, make('div', { className: 'meta small soft' }, make('span', { textContent: `${n} ${n === 1 ? 'layer' : 'layers'}${s.where === 'local' && cloud ? ', this browser only' : ''}` }), del)); }));
@@ -293,16 +304,16 @@ for (const x of TABS) { $('tab-' + x).onclick = () => go(x); $('tab-' + x).onkey
 for (const ev of ['hashchange', 'popstate']) addEventListener(ev, () => { const t = location.hash.slice(1); if (TABS.includes(t) && $(t).hidden) go(t, true); }); go(location.hash.slice(1) || 'stack', true);
 
 /* ---------- what the Lift tab uses ---------- */
-window.layerStudio = { go, tidy, async clear() { return !busy && !saving && !opening && safe(); }, async batch(under, items) { // a fresh stack: the last picture ends up in front
+window.layerStudio = { go, tidy, note, async clear() { return !busy && !saving && !opening && safe(); }, async batch(under, items) { // a fresh stack: the last picture ends up in front
   await empty(); busy = 1; try { const o = await open(under); await setBase(under, o.im); URL.revokeObjectURL(o.url); const ids = [];
     for (const it of items) { const q = await open(it.blob), p = await makeLayer(it.blob, q.im, bounds(q.im, q.im.naturalWidth, q.im.naturalHeight)); URL.revokeObjectURL(q.url); p.name = it.name; layers.unshift(p); ids.push(p.id); } draw(); fit(); touch(); return ids; } finally { busy = 0; }
 }, async swap(id, blob, name) { // a touched-up layer takes its old place, switch and strength
-  const i = layers.findIndex(l => l.id === id); if (i < 0 || busy || saving) return ''; busy = 1; try { const q = await open(blob), p = await makeLayer(blob, q.im, bounds(q.im, q.im.naturalWidth, q.im.naturalHeight)), old = layers[i]; URL.revokeObjectURL(q.url); store('pics', s => s.delete(p.id)); p.id = id; await keepPic(p); Object.assign(p, { name, on: old.on, op: old.op }); layers[i] = p; URL.revokeObjectURL(old.url); draw(); touch(); return `Updated “${name}” in the stack.`; } finally { busy = 0; }
+  const i = layers.findIndex(l => l.id === id); if (i < 0 || busy || saving) return ''; busy = 1; try { const q = await open(blob), p = await makeLayer(blob, q.im, bounds(q.im, q.im.naturalWidth, q.im.naturalHeight)), old = layers[i]; URL.revokeObjectURL(q.url); store('pics', s => s.delete(p.id)); p.id = id; await keepPic(p); Object.assign(p, { name, on: old.on, op: old.op }); layers[i] = p; URL.revokeObjectURL(old.url); draw(); touch(); return `Updated “${name}” in your layers.`; } finally { busy = 0; }
 }, async add(blob, name, under, fresh) {
-  if (busy || saving || opening) return 'The stack is busy. Try again in a moment.'; if (fresh) { if (!(await safe())) return ''; await empty(); } busy = 1;
+  if (busy || saving || opening) return 'Still busy. Try again in a moment.'; if (fresh) { if (!(await safe())) return ''; await empty(); } busy = 1;
   try { const first = !base; if (first) { const o = await open(under); await setBase(under, o.im); URL.revokeObjectURL(o.url); }
     const o = await open(blob), p = await makeLayer(blob, o.im, bounds(o.im, o.im.naturalWidth, o.im.naturalHeight)); URL.revokeObjectURL(o.url); p.name = name; layers.unshift(p); draw(); touch(); busy = 0;
-    return first ? `Started a stack with your second picture as the base and “${name}” on top.` : `Added “${name}” to the front of the stack.${p.odd ? ' It is a different shape from the base, so it was centred.' : ''}`;
+    return first ? `“${name}” is ready. Tap it to edit it.` : `Added “${name}” in front. Tap it to edit it.${p.odd ? ' It is a different shape from the background, so it was centred.' : ''}`;
   } catch (e) { busy = 0; return e.message || 'That layer could not be added.'; } } };
 
 }

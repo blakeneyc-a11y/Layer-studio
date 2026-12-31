@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Layer studio</title>
-<meta name="description" content="Lift the difference between two pictures as a see-through layer, stack layers on a base, and save them as sets.">
+<meta name="description" content="Turn photos into see-through layers, clean them up, fade them on and off, and save them as sets.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
@@ -32,10 +32,10 @@ button{font:500 16px/1.2 Archivo,system-ui,sans-serif;min-height:44px;padding:10
 header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-bottom:12px}h1{font-size:clamp(24px,5vw,34px);line-height:1.05;font-weight:650;margin:0;letter-spacing:-.015em}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(84px,1fr));border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:1 1 260px;max-width:420px}.tabs button{border:0;border-radius:0}.tabs button+button{border-left:1px solid var(--line)}.tabs [aria-selected=true]{background:var(--ink);color:var(--bg)}
 .small{font-size:14px;line-height:1.45}
-#install{background:var(--tray);border-radius:10px;padding:10px 12px;margin-bottom:12px}#install p{margin:0}#install div{display:flex;gap:12px;align-items:center}
+#install{background:var(--tray);border-radius:10px;padding:10px 12px;margin-bottom:12px}#install p{margin:0}#update{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--tray);border-radius:10px;padding:8px 12px;margin-bottom:12px}#update p{margin:0}#install div{display:flex;gap:12px;align-items:center}
 .field{width:100%;font:500 16px/1.3 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--tray);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
 #lift .send{display:grid;gap:8px;padding:12px;border-radius:10px;background:var(--tray)}#lift .send .field{background:var(--bg)}
-#stack .setbar{display:grid;gap:8px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 14px;margin:14px 0;padding:0;list-style:none}
 .card .open{display:block;width:100%;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--tray);aspect-ratio:3/4}.card img{width:100%;height:100%;object-fit:contain;display:block}
 .card .field{margin-top:6px;padding:8px;background:none;border-color:transparent}.card .field:hover,.card .field:focus{border-color:var(--line);background:var(--tray)}
@@ -106,13 +106,12 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
 #stack .pick{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-weight:500;line-height:1.2;cursor:pointer;overflow:hidden;text-align:center}
 #stack .pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
 #stack .pick:focus-within{outline:3px solid var(--film);outline-offset:2px}
-#stack .start{position:relative;margin:16px 0;min-height:min(70vw,360px);border:2px dashed var(--line);border-radius:12px;background:var(--tray);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:18px;text-align:center;overflow:hidden}
+#stack .start{position:relative;margin:16px 0;min-height:130px;border:2px dashed var(--line);border-radius:12px;background:var(--tray);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:18px;text-align:center;overflow:hidden}
 #stack .start:hover,.over #stack .start{border-color:var(--film)}
 #stack .start b{font-size:20px;font-weight:650}
-#stack .start svg{width:150px;height:auto;margin-bottom:6px}
 #stack .start input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 #stack .work{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-#stack .stage{position:relative;height:54vh;height:54svh;min-height:280px;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#stack .stage{position:relative;height:46vh;height:46svh;min-height:230px;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 #stack .hold{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin:0 0 -8px}
 #stack #doll{position:absolute;left:0;top:0;transform-origin:0 0}
 #stack #doll img{position:absolute;display:block;max-width:none;pointer-events:none;-webkit-touch-callout:none;transition:opacity 0s linear}
@@ -131,8 +130,16 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
 .full #stack .tl{bottom:auto;top:12px}
 #stack .bar{display:flex;flex-wrap:wrap;gap:8px}
 #stack .bar>*{flex:1 1 auto}
-#stack .fade{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:12px 0}
-#stack .play{display:grid;gap:10px}#stack .fade+.play{border-top:0;margin-top:-12px}
+#stack .side>section{display:grid;gap:10px;padding:14px 0 18px;border-top:1px solid var(--line)}#stack .side>section:first-child{border:0;padding-top:4px}#stack .side p{margin:0}#stack .side p:empty{display:none}
+#stack .head{display:flex;align-items:center;gap:8px}h2{font-size:19px;font-weight:650;margin:0;line-height:1.2}#stack .head h2{flex:1}
+.wide{width:100%}#stack #first .wide{font-size:17px;min-height:54px;margin:4px 0 0}
+#stack .tap{display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;text-align:left;min-height:60px}#stack .tap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#layer{width:min(440px,calc(100vw - 16px));padding:14px;margin:auto auto 8px;max-height:calc(100svh - 24px);overflow-y:auto}#layer::backdrop{background:rgba(0,0,0,.18)}
+#layer[open]{display:grid;gap:10px}#layer .head{display:flex;align-items:center;gap:12px}#layer .head h2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#layer .bar{margin:0}
+#layer .thumb{width:44px;height:48px;object-fit:contain;border-radius:6px;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/12px 12px}
+#layer .see{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}#layer .bar button{flex:1 1 0}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#layer .rng{display:block}#layer input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
+@media(min-width:860px){#layer{margin:auto 24px auto auto}}
 #stack .seg{display:grid;grid-template-columns:1fr 1fr 1.6fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}#stack .seg button{border:0;border-radius:0;padding:8px 4px;font-size:15px}#stack .seg button+button{border-left:1px solid var(--line)}#stack .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .full #stack .chips,.full #stack .tl{transition:opacity .4s}.full.quiet #stack .chips,.full.quiet #stack .tl{opacity:0;pointer-events:none}
 #stack input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--film)}
@@ -140,17 +147,13 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
 #stack ol{list-style:none;margin:0;padding:0}
 #stack li{border-bottom:1px solid var(--line);background:var(--bg)}
 #stack li.drag{position:relative;z-index:2;box-shadow:0 6px 22px rgba(0,0,0,.3)}
-#stack .row{display:grid;grid-template-columns:28px 52px minmax(0,1fr) 44px 52px;align-items:center;gap:8px;min-height:68px}
+#stack .row{display:grid;grid-template-columns:28px minmax(0,1fr) auto 52px;align-items:center;gap:8px;min-height:68px}
 #stack .base .row{grid-template-columns:28px 52px minmax(0,1fr) auto}
 #stack .grip{border:0;background:none;padding:0;min-width:28px;color:var(--soft);cursor:grab;touch-action:none;display:grid;place-items:center}
 #stack .thumb{width:52px;height:56px;border-radius:6px;object-fit:contain;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/12px 12px}
 #stack .name{width:100%;font:500 16px/1.3 Archivo,system-ui,sans-serif;color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:9px 6px;text-overflow:ellipsis}
 #stack .name:hover,#stack .name:focus{border-color:var(--line);background:var(--tray)}
-#stack .more{border:0;background:none;padding:0;min-width:44px;display:grid;place-items:center;color:var(--soft)}
-#stack .more[aria-expanded=true] svg{transform:rotate(180deg)}
-#stack .det{padding:0 0 12px 36px}
-#stack .det .bar{margin-top:4px}
-#stack .note{min-height:0;margin:10px 0 0}
+#stack .note{margin:8px 0 0;max-width:none}#stack .note:empty{margin:0}.full #stack .note{display:none}
 #clean{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:hidden}
 #clean[open]{display:flex;flex-direction:column}
 #clean .top{display:flex;align-items:center;gap:10px;padding:8px 12px}#clean .top b{flex:1;text-align:center;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -164,16 +167,17 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
 #clean #clean-note{margin:0;min-height:2.9em;max-width:none}
 </style></head><body>
 <main>
-<header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Lift</button><button role="tab" id="tab-stack" aria-controls="stack">Stack</button><button role="tab" id="tab-sets" aria-controls="sets">Sets</button></div></header>
+<header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Photos</button><button role="tab" id="tab-stack" aria-controls="stack">Layers</button><button role="tab" id="tab-sets" aria-controls="sets">Saved</button></div></header>
+<aside id="update" aria-label="Update" hidden><p class="small">A new version is ready.</p><button id="update-go">Update now</button></aside>
 <aside id="install" aria-label="Install" hidden><p class="small" id="install-text"></p><div><button id="install-go" class="main" hidden>Install</button><button class="link small" id="install-hide">Hide this</button></div></aside>
-<div id="lift" role="tabpanel" aria-labelledby="tab-lift" hidden><p class="soft" id="lift-lead">Give it pictures of the same scene with something added in each. What was added comes off as its own see-through layer.</p>
-<div class="seg" role="group" aria-label="How many" style="margin:0 0 14px"><button id="lift-modeMany" aria-pressed="true">Several at once</button><button id="lift-modeOne" aria-pressed="false">One layer</button></div>
+<div id="lift" role="tabpanel" aria-labelledby="tab-lift" hidden><p class="soft" id="lift-lead" hidden></p>
 <div id="lift-batch"><p class="soft" id="lift-manyLead"></p><ul class="picks" id="lift-manyList"></ul>
 <label class="sw" id="lift-manyCleanRow" hidden><input type="checkbox" id="lift-manyClean" checked>Clean off shadows, smudges and stray bits</label>
 <div class="row" style="flex-wrap:wrap"><button class="main" id="lift-goMany" hidden></button><label class="btn" id="lift-manyPick"><span id="lift-manyPickText"></span><input type="file" id="lift-manyFile" accept="image/*" multiple></label><button id="lift-manyClear" hidden>Clear</button></div>
 <div id="lift-manyBusy" role="status" hidden style="margin-top:12px"><span class="small" id="lift-manyText"></span><div class="bar"><i id="lift-manyBar"></i></div><p class="small soft" style="margin:8px 0 0">Keep this open until it finishes.</p><button class="link small" id="lift-manyStop">Stop</button></div>
-<p class="small" id="lift-manyNote" role="status" style="margin-top:12px"></p></div>
+<p class="small" id="lift-manyNote" role="status" style="margin-top:12px"></p><p class="small soft" id="lift-oneRow">Only one thing to cut out and want finer control? <button class="link small" id="lift-modeOne">Compare two photos</button></p></div>
 <div id="lift-pair" hidden>
+<button class="link" id="lift-modeMany" style="border:0">← Back to choosing photos</button>
 <div class="slots">
   <div class="slot" id="lift-slotA"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="112" r="46" fill="var(--soft)" opacity=".35"/><path d="M50 84h100l-14-8c-4-30-14-42-36-42S68 46 64 76z" fill="var(--film)"/></svg>
     <span class="txt"><b>With it</b><br class="hint"><span class="small soft hint">Tap to choose, or pick both at once</span></span><input type="file" id="lift-fileA" accept="image/*" multiple aria-label="Choose the picture with the extra thing in it"></div>
@@ -192,7 +196,7 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
   </div>
   <div class="side">
     <section class="send"><label class="small" for="lift-layerName">Layer name</label><input class="field" id="lift-layerName" autocomplete="off" maxlength="80" enterkeyhint="done">
-      <button class="main" id="lift-toStack">Add to stack</button><button id="lift-toNew">Start a new stack with it</button><p class="small soft" id="lift-sent" role="status" style="margin:0"></p></section>
+      <button class="main" id="lift-toStack">Add to my layers</button><button id="lift-toNew">Start again with just this layer</button><p class="small soft" id="lift-sent" role="status" style="margin:0"></p></section>
     <section>
       <label class="sw big"><input type="checkbox" id="lift-on" checked><span>Layer <span id="lift-onText">on</span></span></label>
       <div class="seg" id="lift-views" role="group" aria-label="View" style="margin-top:8px"><button data-v="stack" aria-pressed="true">Stacked</button><button data-v="layer" aria-pressed="false">Layer only</button><button data-v="mask" aria-pressed="false">Red mask</button></div>
@@ -200,7 +204,7 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
     <section>
       <div class="row" style="margin-top:0"><button id="lift-savePng">Save layer (PNG)</button></div>
       <div class="row"><button id="lift-savePsd">Both layers (PSD)</button><button id="lift-saveBase">Bottom picture (PNG)</button></div>
-      <p class="small soft" id="lift-saveNote" role="status" style="margin:10px 0 0">Full size, so it lines up when you stack it at the same position.</p>
+      <p class="small soft" id="lift-saveNote" role="status" style="margin:10px 0 0">Full size, so it lines up when you place it over the original.</p>
       <button class="link small" id="lift-showPic">Save not working? Show the layer as a picture</button>
     </section>
     <section><h2>Touch up</h2>
@@ -221,29 +225,32 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
 </div>
 <div class="pic" id="lift-pic" hidden><p style="margin:0">On a phone, press and hold the picture and choose <b>Save to Photos</b>. On a computer, right-click it and choose <b>Save image</b>.</p><img id="lift-picImg" alt="The lifted layer"><button id="lift-picClose">Close</button></div></div>
 </div>
-<div id="stack" role="tabpanel" aria-labelledby="tab-stack"><p class="soft" id="lead">Set a base picture, then dress it. Add as many see-through layers as you like, and switch each one on or off, at once or as a slow fade.</p>
+<div id="stack" role="tabpanel" aria-labelledby="tab-stack">
 <div id="first">
-  <div class="start"><svg viewBox="0 0 150 120" aria-hidden="true"><path d="M10 88l65-26 65 26-65 26z" fill="var(--soft)" opacity=".45"/><path d="M10 64l65-26 65 26-65 26z" fill="var(--film)" opacity=".55"/><path d="M10 40l65-26 65 26-65 26z" fill="var(--film)"/></svg>
-  <b>Choose your base picture</b><span class="small soft">Or pick the base and its layers together. The solid one becomes the base.</span><input type="file" id="fileFirst" accept="image/*" multiple aria-label="Choose the base picture, with or without its layers"></div>
+  <p class="soft" id="lead">No layers yet. Start with your photos, and they’ll appear here ready to edit.</p>
+  <button class="main wide" id="fromPhotos">Make layers from photos</button>
+  <div class="start"><b>Already have cut-out pictures?</b><span class="small soft">Pick the background and its see-through layers together.</span><input type="file" id="fileFirst" accept="image/*" multiple aria-label="Choose a background and its cut-out layers"></div>
+  <p class="small" id="firstNote" role="status"></p>
   <p class="small soft">Your pictures stay on this device. <button class="link" id="sample">Try it with a drawn sample</button></p>
 </div>
 <div class="work" id="work" hidden>
   <div class="hold"><div class="stage" id="stage"><div id="doll"></div>
-    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="full" aria-pressed="false">Full screen</button></div><div class="chips" id="chips" role="group" aria-label="Layers"></div></div></div>
+    <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="full" aria-pressed="false">Full screen</button></div><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small" id="note" role="status"></p></div>
   <div class="side">
-    <div class="setbar"><label class="small" for="setName">Set name</label><input class="field" id="setName" autocomplete="off" maxlength="80" enterkeyhint="done">
-      <div class="bar"><button class="main" id="saveSet">Save set</button><button id="saveNew" hidden>Save as new set</button><button id="reset">New set</button></div><p class="small soft" id="setNote" role="status" style="margin:0"></p></div>
-    <div class="bar"><label class="pick main">Add layers<input type="file" id="fileLayers" accept="image/*" multiple></label><button id="allOn">All on</button><button id="allOff">All off</button></div>
-    <div class="fade"><label class="sw"><input type="checkbox" id="fade" checked><span>Fade when I switch a layer</span></label>
-      <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" min="0.5" max="15" step="0.5" value="3"></label></div>
-    <div class="fade play"><label class="rng"><span class="small">Time for each layer <output id="playSecsOut"></output></span><input type="range" id="playSecs" min="1" max="60" step="1" value="10"></label>
+    <section><div class="head"><h2>Layers</h2><button id="allOn">All on</button><button id="allOff">All off</button></div>
+      <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder.</p>
+      <ol id="list"></ol>
+      <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the background picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
+      <div class="bar"><button id="morePhotos">Add from photos</button><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div>
+      <label class="sw"><input type="checkbox" id="fade" checked><span>Fade when I switch a layer</span></label>
+      <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" min="0.5" max="15" step="0.5" value="3"></label></section>
+    <section class="play"><h2>Play</h2><p class="small soft" id="playNote"></p>
+      <label class="rng"><span class="small">Time for each layer <output id="playSecsOut"></output></span><input type="range" id="playSecs" min="1" max="60" step="1" value="10"></label>
       <div class="seg" id="playMode" role="group" aria-label="When it reaches the end"><button data-m="once" aria-pressed="true">Once</button><button data-m="loop" aria-pressed="false">Loop</button><button data-m="back" aria-pressed="false">Back and forth</button></div>
-      <div class="bar"><button class="main" id="play2">Play</button><button id="playStop" disabled>Stop</button></div><p class="small soft" id="playNote" style="margin:0"></p></div>
-    <ol id="list"></ol>
-    <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the base picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
-    <p class="note small soft" id="note" role="status"></p>
-    <div class="bar" style="margin-top:12px"><button id="save">Save as one picture (PNG)</button></div>
-    <p class="small soft" style="margin-top:10px">The top of the list is the front of the stack.</p>
+      <div class="bar"><button class="main" id="play2">Play</button><button id="playStop" disabled>Stop</button></div></section>
+    <section class="setbar"><h2>Save</h2><label class="small" for="setName">Name this set</label><input class="field" id="setName" autocomplete="off" maxlength="80" enterkeyhint="done">
+      <div class="bar"><button class="main" id="saveSet">Save set</button><button id="saveNew" hidden>Save as new set</button></div><p class="small soft" id="setNote" role="status"></p>
+      <div class="bar"><button id="save">Save as a picture</button><button id="reset">Start a new set</button></div></section>
   </div>
 </div></div>
 <div id="sets" role="tabpanel" aria-labelledby="tab-sets" hidden><p class="soft" id="setsLead"></p><ul class="shelf" id="shelf"></ul><div style="display:flex;flex-wrap:wrap;gap:8px"><button id="setsNew">New set</button></div><p class="small soft" id="setsWhere" style="margin-top:14px"></p></div>
@@ -256,6 +263,11 @@ dialog{border:0;border-radius:12px;padding:20px;width:min(420px,calc(100vw - 32p
 <label class="rng small" id="clean-sizeRow">Brush size<input type="range" id="clean-size" min="6" max="120" value="32"></label>
 <div class="seg" id="clean-views" role="group" aria-label="View"><button data-v="base">On the base</button><button data-v="alone">Alone</button><button data-v="traces">Leftovers</button></div>
 <div class="go"><button class="main" id="clean-auto">Clean it for me</button><button id="clean-undo">Undo</button><button id="clean-redo">Redo</button></div></div></dialog>
+<dialog id="layer" aria-labelledby="layerTitle"><h2 id="layerTitle" class="vh">Edit layer</h2>
+<div class="head"><img class="thumb" id="layerThumb" alt=""><input class="field" id="layerName" aria-label="Layer name" autocomplete="off" maxlength="80" enterkeyhint="done"><button class="main" id="layerDone">Done</button></div>
+<div class="bar two"><button id="layerClean"><b>Clean up</b></button><button id="layerCut">Redo cut-out</button></div>
+<div class="see"><label class="sw"><input type="checkbox" role="switch" id="layerShow"><span>Show</span></label><label class="rng"><span class="small">Strength <output id="layerOpOut"></output></span><input type="range" id="layerOp" min="0" max="100"></label></div>
+<div class="bar"><button id="layerUp">Forward</button><button id="layerDown">Back</button><button id="layerDel">Remove</button></div></dialog>
 <dialog id="ask"><p id="askText" style="margin:0"></p><div class="bar" id="askBar"></div></dialog>
 <script src="home.js"></script>
 <script src="core.js"></script>

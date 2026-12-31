@@ -33,6 +33,10 @@ self.layerStudioHome = true;
     if (apple && touch) { text.innerHTML = '<b>Put this on your Home Screen:</b> tap Share (it may be under •••), then <b>Add to Home Screen</b>. Do it before you save any sets, because sets saved in the browser don’t move across.'; box.hidden = false; }
     addEventListener('beforeinstallprompt', e => { e.preventDefault(); text.textContent = 'Install Layer studio to open it like any other app.'; go.hidden = box.hidden = false; go.onclick = async () => { box.hidden = true; e.prompt(); }; }); addEventListener('appinstalled', () => { box.hidden = true; });
   });
+  // The app opens from its own saved copy, so a newer version waits until it is opened again. Offer it straight away instead.
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { const box = document.getElementById('update'); if (box) box.hidden = false; }, { once: true });
+  addEventListener('DOMContentLoaded', () => { document.getElementById('update-go').onclick = () => location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') navigator.serviceWorker?.getRegistration().then(r => r && r.update()).catch(() => {}); });
   // Ask the browser not to clear the saved sets when space runs low.
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
