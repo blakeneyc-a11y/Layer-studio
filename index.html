@@ -182,6 +182,11 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 #lift-redoNote{display:none}#lift.redo #lift-redoNote{display:block}#lift.redo .slots,#lift.redo .saves,#lift.redo #lift-toNew,#lift.redo #lift-layerName,#lift.redo .send label{display:none}
 #lift .side{display:flex;flex-direction:column}#lift .side .send{order:5;margin-top:4px}#lift .side .saves{order:6}#lift .side .close{order:7}
 @media(max-width:899px){#lift .work>div:first-child{position:sticky;top:0;z-index:3;background:var(--bg);padding-bottom:6px}#lift .stage{height:44vh;height:44svh;min-height:200px}#lift.redo .send{position:sticky;bottom:env(safe-area-inset-bottom,0px);z-index:3;box-shadow:0 -6px 18px rgba(0,0,0,.12)}}
+.ico{width:26px;height:26px;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#stack .chips .pic{padding:8px 13px}#stack .tl #zfit{padding:9px;min-width:44px;display:grid;place-items:center}
+.aa{font-weight:650;font-size:17px;line-height:26px}
+.pickIcon{display:flex;align-items:center;gap:12px;width:100%;text-align:left}.pickIcon b,.pickIcon small{display:block}.pickIcon b{font-weight:500}.pickIcon small{font-size:14px;margin-top:2px}
+#iconGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}#iconGrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px 10px;font-size:12.5px;line-height:1.25;text-align:center}#iconGrid .ico{width:34px;height:34px}#iconGrid .aa{line-height:34px;font-size:20px}#iconGrid [aria-pressed=true]{border-color:var(--film);box-shadow:inset 0 0 0 1px var(--film)}
 </style></head><body>
 <main>
 <header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Photos</button><button role="tab" id="tab-stack" aria-controls="stack">Layers</button><button role="tab" id="tab-sets" aria-controls="sets">Saved</button></div></header>
@@ -210,7 +215,7 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
   <div>
     <div class="stage" id="lift-stage"><canvas id="lift-view" tabindex="0" aria-label="Preview"></canvas>
       <div class="busy" id="lift-busy" role="status" hidden><span id="lift-busyText"></span><div class="bar"><i id="lift-busyBar"></i></div></div>
-      <div class="zoom"><button id="lift-zout" aria-label="Zoom out">−</button><button id="lift-zfit">Fit</button><button id="lift-zin" aria-label="Zoom in">+</button></div></div>
+      <div class="zoom"><button id="lift-zout" aria-label="Zoom out">−</button><button id="lift-zfit" class="zfit" aria-label="Show the whole picture"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20"/></svg></button><button id="lift-zin" aria-label="Zoom in">+</button></div></div>
   </div>
   <div class="side">
     <section class="send"><label class="small" for="lift-layerName">Layer name</label><input class="field" id="lift-layerName" autocomplete="off" maxlength="80" enterkeyhint="done">
@@ -273,7 +278,7 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 </main>
 <dialog id="clean" class="wide-edit" aria-labelledby="clean-title">
 <div class="top"><button id="clean-cancel">Cancel</button><b id="clean-title"></b><button class="main" id="clean-done">Done</button></div>
-<div class="stage"><canvas id="clean-view" aria-label="The layer you are cleaning"></canvas><button id="clean-zfit">Fit</button></div>
+<div class="stage"><canvas id="clean-view" aria-label="The layer you are cleaning"></canvas><button id="clean-zfit" class="zfit" aria-label="Show the whole picture"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20"/></svg></button></div>
 <div class="under"><p class="small soft" id="clean-note" role="status"></p>
 <div class="seg" id="clean-tools" role="group" aria-label="Tool"><button data-t="erase">Erase</button><button data-t="back">Bring back</button><button data-t="tap">Tap off</button><button data-t="move">Pan</button></div>
 <div class="two" id="clean-sizeRow"><label class="rng small">Brush size<input type="range" id="clean-size" min="6" max="120" value="32"></label><label class="rng small" id="clean-gapRow">Distance from finger<input type="range" id="clean-gap" min="0" max="100" value="40"></label></div>
@@ -281,7 +286,7 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 <div class="go"><button class="main" id="clean-auto">Clean it for me</button><button id="clean-undo">Undo</button><button id="clean-redo">Redo</button></div></div></dialog>
 <dialog id="split" class="wide-edit" aria-labelledby="split-title">
 <div class="top"><button id="split-cancel">Cancel</button><b id="split-title"></b><button class="main" id="split-done">Split</button></div>
-<div class="stage"><canvas id="split-view" aria-label="The layer you are splitting"></canvas><button id="split-zfit">Fit</button></div>
+<div class="stage"><canvas id="split-view" aria-label="The layer you are splitting"></canvas><button id="split-zfit" class="zfit" aria-label="Show the whole picture"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20"/></svg></button></div>
 <div class="under"><p class="small soft" id="split-note" role="status"></p>
 <div class="pieces" id="split-pieces" role="group" aria-label="Pieces"></div>
 <label class="rng small">Name<input class="field" id="split-name" autocomplete="off" maxlength="80" enterkeyhint="done"></label>
@@ -295,7 +300,7 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 <button class="main" id="play2" autofocus>Start</button></dialog>
 <dialog id="join" class="wide-edit" aria-labelledby="join-title">
 <div class="top"><button id="join-cancel">Cancel</button><b id="join-title">Combine</b><button class="main" id="join-next">Next</button></div>
-<div class="stage"><canvas id="join-view" aria-label="Your layers, to pick from"></canvas><button id="join-zfit">Fit</button></div>
+<div class="stage"><canvas id="join-view" aria-label="Your layers, to pick from"></canvas><button id="join-zfit" class="zfit" aria-label="Show the whole picture"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20"/></svg></button></div>
 <div class="under"><p class="small soft" id="join-note" role="status"></p>
 <div class="seg" id="join-tools" role="group" aria-label="Pick with"><button data-t="part">Part</button><button data-t="whole">Whole</button><button data-t="brush">Brush</button><button data-t="unpick">Unpick</button><button data-t="move">Pan</button></div>
 <label class="rng small" id="join-sizeRow">Brush size<input type="range" id="join-size" min="6" max="120" value="28"></label>
@@ -310,9 +315,12 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 <div class="head"><img class="thumb" id="layerThumb" alt=""><input class="field" id="layerName" aria-label="Layer name" autocomplete="off" maxlength="80" enterkeyhint="done"><button class="main" id="layerDone" autofocus>Done</button></div>
 <div class="bar two"><button id="layerClean">Clean up</button><button id="layerSplit">Split</button><button id="layerCut">Redo cut-out</button></div><p class="small soft" id="layerCutWhy" style="margin:-4px 0 0">Redo needs the original photos, and those aren’t kept once you close the app or open a saved set.</p>
 <div class="see"><label class="sw"><input type="checkbox" role="switch" id="layerShow"><span>Show</span></label><label class="rng"><span class="small">Opacity <output id="layerOpOut"></output></span><input type="range" id="layerOp" aria-label="Opacity" min="0" max="100"></label></div>
+<button id="layerIcon" class="pickIcon"><span id="layerIconPic"></span><span><b>Full screen icon</b><small id="layerIconName" class="soft"></small></span></button>
 <div class="bar"><button id="layerUp">Bring forward</button><button id="layerDown">Send back</button><button id="layerDel">Remove</button></div></dialog>
+<dialog id="icons" class="sheet" aria-labelledby="iconsTitle"><div class="head"><h2 id="iconsTitle">Choose an icon</h2><button id="iconsDone">Cancel</button></div><div id="iconGrid"></div></dialog>
 <dialog id="ask"><p id="askText" style="margin:0"></p><div class="bar" id="askBar"></div></dialog>
 <script src="home.js"></script>
+<script src="icons.js"></script>
 <script src="core.js"></script>
 <script src="clean.js"></script>
 <script src="split.js"></script>
