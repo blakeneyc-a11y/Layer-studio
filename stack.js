@@ -75,33 +75,36 @@ function draw() {
   doll.style.width = base.w + 'px'; doll.style.height = base.h + 'px'; $('baseThumb').src = base.url; if (document.activeElement !== $('baseName')) $('baseName').value = base.name; list();
 }
 function show(p, on) { settle(); halt(); p.on = on; p.el.style.transitionDuration = ($('fade').checked ? +$('secs').value : 0) + 's'; p.el.style.opacity = on ? p.op : 0; if (p.box) p.box.checked = on; if (p.chip) p.chip.setAttribute('aria-pressed', on); playBar(); touch(); }
-const ICON = { grip: '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M2 4h12v2H2zM2 9h12v2H2zM2 14h12v2H2z"/></svg>' };
+const ICON = { go: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>', grip: '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor" aria-hidden="true"><path d="M2 4h12v2H2zM2 9h12v2H2zM2 14h12v2H2z"/></svg>' };
 const icons = window.layerIcons, label = (b, pic, say) => { if (b.dataset.say === say) return; b.dataset.say = say; b.replaceChildren(pic); b.setAttribute('aria-label', say); b.title = say; };
 const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function list() {
-  const ol = $('list'); ol.textContent = ''; ajar = null; $('chips').textContent = '';
-  for (const p of layers) { const pic = icons.svg(p.icon); p.chip = make('button', { className: pic ? 'pic' : '', title: p.name, onclick: () => show(p, !p.on) }, pic || p.name); p.chip.setAttribute('aria-label', p.name); p.chip.setAttribute('aria-pressed', p.on); $('chips').append(p.chip); }
+  const ol = $('list'); ol.textContent = ''; ol.classList.toggle('iconed', layers.some(p => icons.of(p))); ajar = null; $('chips').textContent = '';
+  for (const p of layers) { const pic = icons.svg(icons.of(p)); p.chip = make('button', { className: pic ? 'pic' : '', title: p.name, onclick: () => show(p, !p.on) }, pic || p.name); p.chip.setAttribute('aria-label', p.name); p.chip.setAttribute('aria-pressed', p.on); $('chips').append(p.chip); }
   layers.forEach((p, i) => {
-    const li = make('li', {}), grip = make('button', { className: 'grip', innerHTML: ICON.grip }), box = make('input', { type: 'checkbox', checked: p.on }), go = make('button', { className: 'edit', textContent: 'Edit', onclick: () => edit(p) });
-    const tap = make('button', { className: 'tap', tabIndex: -1, onclick: () => edit(p) }, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name })); tap.setAttribute('aria-hidden', 'true'); // the same as Edit, only bigger
+    const li = make('li', {}), grip = make('button', { className: 'grip', innerHTML: ICON.grip }), box = make('input', { type: 'checkbox', checked: p.on }), go = make('button', { className: 'edit', innerHTML: ICON.go, onclick: () => edit(p) });
+    const tap = make('button', { className: 'tap', tabIndex: -1, onclick: () => edit(p) }, icons.svg(icons.of(p)) || make('i', { className: 'slot0' }), make('span', { textContent: p.name })); tap.setAttribute('aria-hidden', 'true'); // the same as Edit, only bigger
     grip.setAttribute('aria-label', `Move ${p.name}. Drag, or use the up and down arrow keys`); go.setAttribute('aria-label', `Edit ${p.name}`); box.setAttribute('aria-label', `Show ${p.name}`);
     p.box = box; box.setAttribute('role', 'switch'); box.onchange = () => show(p, box.checked);
     const row = make('div', { className: 'row' }, grip, tap, go, make('label', { className: 'sw' }, box)), del = make('button', { className: 'wipe main', tabIndex: -1, onclick: () => remove(p) }, make('span', { textContent: 'Delete' })); del.setAttribute('aria-label', `Delete ${p.name}`); li.append(del, row); swipe(li, row, p);
     grip.onkeydown = e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return remove(p); } const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
     grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
   });
-  $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; $('combine').hidden = layers.length < 2; if (editing) panel();
+  $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; $('combine').hidden = layers.length < 2; $('extras').hidden = !base; if (editing) panel();
   playBar(); $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add some from photos, or pick cut-outs you already have.' })));
 }
 /* ---------- one layer's own panel ---------- */
 function panel() { // fill it in from the layer as it is now
   const p = editing, i = layers.indexOf(p); if (i < 0) { $('layer').close(); return; } was = i; $('layerThumb').src = p.url; $('layerTitle').textContent = `Edit ${p.name}`; if (document.activeElement !== $('layerName')) $('layerName').value = p.name;
-  $('layerIconPic').replaceChildren(icons.svg(p.icon) || make('span', { className: 'aa', textContent: 'Aa' })); $('layerIconName').textContent = icons.name(p.icon) || 'None, uses its name';
+  const k = icons.of(p); $('layerIconPic').replaceChildren(icons.svg(k) || make('span', { className: 'aa', textContent: 'Aa' })); $('layerIconName').textContent = icons.has(p.icon) ? icons.name(k) : p.icon === 'none' ? 'Off, shows its name' : k ? `${icons.name(k)}, matched to its name` : 'No match, shows its name';
   $('layerShow').checked = p.on; $('layerOp').value = Math.round(p.op * 100); $('layerOpOut').textContent = Math.round(p.op * 100) + '%'; $('layerOp').setAttribute('aria-valuetext', $('layerOpOut').textContent); $('layerUp').disabled = i === 0; $('layerDown').disabled = i === layers.length - 1; $('layerCutWhy').hidden = !($('layerCut').disabled = !(window.layerLift && window.layerLift.has(p.id)));
 }
 /* choosing a picture for the layer's button in full screen */
-$('iconGrid').append(...[null, ...icons.keys].map(k => { const b = make('button', { onclick: () => { editing.icon = k; $('icons').close(); list(); touch(); } }, icons.svg(k) || make('span', { className: 'aa', textContent: 'Aa' }), make('span', { textContent: icons.name(k) || 'Use its name' })); b.dataset.k = k || ''; return b; }));
-$('layerIcon').onclick = () => { for (const b of $('iconGrid').children) b.setAttribute('aria-pressed', b.dataset.k === (icons.has(editing.icon) ? editing.icon : '')); $('icons').showModal(); const on = $('iconGrid').querySelector('[aria-pressed=true]'); on.focus(); on.scrollIntoView({ block: 'nearest' }); };
+// p.icon is null to follow the layer's name, 'none' to always show the name, or the pictogram picked by hand
+$('iconGrid').append(...['', 'none', ...icons.keys].map(k => { const b = make('button', { onclick: () => { editing.icon = k || null; $('icons').close(); list(); touch(); } }, icons.svg(k) || make('span', { className: 'aa', textContent: 'Aa' }), make('span', { textContent: icons.name(k) || (k ? 'No icon' : 'Match its name') })); b.dataset.k = k; return b; }));
+$('layerIcon').onclick = () => { const now = icons.has(editing.icon) || editing.icon === 'none' ? editing.icon : '', auto = $('iconGrid').firstChild; auto.firstChild.replaceWith(icons.svg(icons.guess(editing.name)) || make('span', { className: 'aa', textContent: '?' })); for (const b of $('iconGrid').children) b.setAttribute('aria-pressed', b.dataset.k === now); $('iconFind').value = ''; sift(); $('icons').showModal(); $('icons').scrollTop = 0; const on = $('iconGrid').querySelector('[aria-pressed=true]'); on.focus(); on.scrollIntoView({ block: 'nearest' }); };
+function sift() { const hit = icons.find($('iconFind').value); for (const b of $('iconGrid').children) b.hidden = !!hit && !hit.includes(b.dataset.k); $('iconNone').hidden = !hit || hit.length > 0; $('icons').scrollTop = 0; }
+$('iconFind').oninput = sift; $('iconFind').onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const hit = icons.find($('iconFind').value); if (hit && hit.length === 1) $('iconGrid').querySelector(`[data-k="${hit[0]}"]`).click(); else $('iconFind').blur(); }; // Enter takes the only match, otherwise it just puts the keyboard away
 $('iconsDone').onclick = () => $('icons').close(); $('icons').onclick = e => { if (e.target === $('icons')) $('icons').close(); }; $('icons').onclose = () => $('layerIcon').focus();
 function edit(p) { halt(); editing = p; panel(); if (innerWidth < 860) stage.scrollIntoView({ block: 'start' }); $('layer').showModal(); $('layerDone').focus(); }
 let was = 0; $('layer').onclose = () => { editing = null; const e = $('list').querySelectorAll('.edit'); (e[Math.min(was, e.length - 1)] || $('fileLayers')).focus({ preventScroll: true }); }; $('layer').onclick = e => { if (e.target === $('layer')) $('layer').close(); }; $('layerDone').onclick = () => $('layer').close();
@@ -124,7 +127,7 @@ async function combine() { // bits of several layers become one, and the layers 
   await alone(async () => {
     const was = [...layers], made = [], out = new Set(), fresh = (p, q) => { const n = element({ id: 'l' + next++, name: p.name, on: p.on, op: p.op, wait: p.wait || 0, icon: p.icon || null, ...q }); made.push(n); return n; }, slot = was.find(p => p.id === r.slot), swap = new Map();
     for (const q of r.left) { const p = was.find(l => l.id === q.id); out.add(p); swap.set(p, q.gone ? [] : [fresh(p, { blob: q.blob, x: q.x, y: q.y, w: q.w, h: q.h })]); }
-    const used = !!r.into || (swap.has(slot) && !swap.get(slot).length), one = fresh(slot, { name: r.name, blob: r.blob, x: r.x, y: r.y, w: r.w, h: r.h, on: true, wait: used ? slot.wait || 0 : 0 }); if (r.into) { out.add(slot); swap.set(slot, [one]); } else swap.set(slot, [one, ...(swap.get(slot) || [slot])]);
+    const used = !!r.into || (swap.has(slot) && !swap.get(slot).length), one = fresh(slot, { name: r.name, icon: r.name === slot.name ? slot.icon || null : null, blob: r.blob, x: r.x, y: r.y, w: r.w, h: r.h, on: true, wait: used ? slot.wait || 0 : 0 }); if (r.into) { out.add(slot); swap.set(slot, [one]); } else swap.set(slot, [one, ...(swap.get(slot) || [slot])]);
     for (const n of made) { await n.el.decode().catch(() => {}); await keepPic(n); } layers = was.flatMap(p => swap.get(p) || [p]); if (gone) clearGone(); const mine = gone = { all: [...out] }; draw(); touch();
     note(r.into ? `Added to ${r.name}.` : `Made ${r.name}.`, () => { if (gone !== mine) return; layers = was; gone = null; made.forEach(forget); draw(); touch(); });
   });

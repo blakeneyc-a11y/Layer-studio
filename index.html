@@ -8,16 +8,16 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Layer studio">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#151314" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d0e" media="(prefers-color-scheme: dark)">
 <style>
 @font-face{font-family:Archivo;font-style:normal;font-display:swap;font-weight:100 900;src:url(archivo.woff2) format("woff2")}
-:root{color-scheme:light;--bg:#fff;--ink:#1b1718;--soft:#6a6163;--film:#cf1f36;--on:#fff;--tray:#f1eeee;--line:#d9d2d3;--c1:#fff;--c2:#dedada}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#151314;--ink:#f4eff0;--soft:#b3a8aa;--film:#ff5063;--on:#1b0508;--tray:#211d1f;--line:#3b3437;--c1:#2b2729;--c2:#3a3538}}
-.full #stack .hold{color-scheme:dark;--bg:#151314;--ink:#f4eff0;--soft:#b3a8aa;--film:#ff5063;--on:#1b0508;--tray:#211d1f;--line:#3b3437;--c1:#2b2729;--c2:#3a3538;--bg:#000}
+:root{color-scheme:light;--page:#f2f2f3;--bg:#fff;--ink:#18181a;--soft:#626267;--film:#cf1f36;--on:#fff;--tray:#ebebed;--line:#dcdcdf;--lift:#fff;--c1:#fafafa;--c2:#ececee}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0e;--bg:#1a1a1c;--ink:#f4f4f5;--soft:#a3a3a9;--film:#dc2f46;--on:#fff;--tray:#2a2a2d;--line:#343438;--lift:#515157;--c1:#202022;--c2:#29292c}}
+.full #stack .hold{color-scheme:dark;--page:#0d0d0e;--bg:#1a1a1c;--ink:#f4f4f5;--soft:#a3a3a9;--film:#dc2f46;--on:#fff;--tray:#2a2a2d;--line:#343438;--lift:#515157;--c1:#202022;--c2:#29292c;--page:#000}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:1240px;margin:auto;padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 p{margin:0 0 10px;max-width:66ch}
 .soft{color:var(--soft)}
@@ -112,7 +112,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 #stack .start input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 #stack .work{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 #stack .stage{position:relative;height:46vh;height:46svh;min-height:230px;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/20px 20px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-#stack .hold{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin:0 0 -8px}
+#stack .hold{position:sticky;top:0;z-index:3;background:var(--page);padding:8px 0;margin:0 0 -8px}
 #stack #doll{position:absolute;left:0;top:0;transform-origin:0 0}
 #stack #doll img{position:absolute;display:block;max-width:none;pointer-events:none;-webkit-touch-callout:none;transition:opacity 0s linear}
 #stack .tl{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
@@ -124,8 +124,6 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(42
 .full #stack .hold{position:fixed;inset:0;margin:0;padding:0;z-index:20}
 .full #stack .stage{height:100%;min-height:0;border-radius:0;background:#000}
 body.full{background:#000;overscroll-behavior:none}
-.full #stack .tl button,.full #stack .chips button{background:rgba(30,27,28,.72);border-color:rgba(255,255,255,.2);color:#fff;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-.full #stack .chips button[aria-pressed=true]{background:var(--film);border-color:var(--film);color:var(--on)}
 #stack .chips{display:none}
 .full #stack .chips{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;padding:10px max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));touch-action:pan-x}
 #stack .chips button{flex:none;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -181,12 +179,64 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 #stack .tl{flex-wrap:wrap;justify-content:flex-end;left:8px;pointer-events:none}#stack .tl button{pointer-events:auto}.full #stack .tl{bottom:auto;top:max(10px,env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px))}
 #lift-redoNote{display:none}#lift.redo #lift-redoNote{display:block}#lift.redo .slots,#lift.redo .saves,#lift.redo #lift-toNew,#lift.redo #lift-layerName,#lift.redo .send label{display:none}
 #lift .side{display:flex;flex-direction:column}#lift .side .send{order:5;margin-top:4px}#lift .side .saves{order:6}#lift .side .close{order:7}
-@media(max-width:899px){#lift .work>div:first-child{position:sticky;top:0;z-index:3;background:var(--bg);padding-bottom:6px}#lift .stage{height:44vh;height:44svh;min-height:200px}#lift.redo .send{position:sticky;bottom:env(safe-area-inset-bottom,0px);z-index:3;box-shadow:0 -6px 18px rgba(0,0,0,.12)}}
+@media(max-width:899px){#lift .work>div:first-child{position:sticky;top:0;z-index:3;background:var(--page);padding-bottom:6px}#lift .stage{height:44vh;height:44svh;min-height:200px}#lift.redo .send{position:sticky;bottom:env(safe-area-inset-bottom,0px);z-index:3;box-shadow:0 -6px 18px rgba(0,0,0,.12)}}
 .ico{width:26px;height:26px;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #stack .chips .pic{padding:8px 13px}#stack .tl #zfit{padding:9px;min-width:44px;display:grid;place-items:center}
 .aa{font-weight:650;font-size:17px;line-height:26px}
 .pickIcon{display:flex;align-items:center;gap:12px;width:100%;text-align:left}.pickIcon b,.pickIcon small{display:block}.pickIcon b{font-weight:500}.pickIcon small{font-size:14px;margin-top:2px}
 #iconGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}#iconGrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px 10px;font-size:12.5px;line-height:1.25;text-align:center}#iconGrid .ico{width:34px;height:34px}#iconGrid .aa{line-height:34px;font-size:20px}#iconGrid [aria-pressed=true]{border-color:var(--film);box-shadow:inset 0 0 0 1px var(--film)}
+
+/* ---------- the look: neutral greys so photos read true, red only for the main action, glass for anything resting on a picture ---------- */
+h1{font-size:clamp(22px,5vw,28px);font-weight:680}h2{letter-spacing:-.01em}
+button,#stack button,#lift button,#lift .btn,#stack .pick{border-color:transparent;border-radius:11px;background:var(--tray);transition:background-color .15s,transform .15s,opacity .15s}
+button:active,#stack button:active,#lift button:active{transform:scale(.97)}#stack #list button:active,.tabs button:active,.seg button:active{transform:none}
+button.main,#stack .main,#stack .pick.main,#lift button.main,#lift .btn.main{background:var(--film);border-color:transparent;color:var(--on);font-weight:620}
+button.link,#stack button.link,#lift button.link{background:none;border-radius:4px}
+@media(hover:hover){button:not(.main,.link,:disabled,.seg *,.tabs *,.quiet *,.edit,.grip,.tap,.wipe,.name):hover,#stack .pick:hover{background:color-mix(in srgb,var(--tray),var(--ink) 6%)}}
+.field,#lift .send .field{background:var(--page);border-color:var(--line);border-radius:11px}
+.card .field{background:none;border-color:transparent}
+/* one of several */
+.tabs,#lift .seg,.sheet .seg,.wide-edit .seg{border:0;border-radius:12px;background:var(--tray);padding:3px;gap:2px;overflow:visible}
+.tabs button,#lift .seg button,.sheet .seg button,.wide-edit .seg button{background:none;white-space:nowrap;border-radius:9px;min-height:40px;color:var(--soft)}
+.tabs button+button,#lift .seg button+button,.sheet .seg button+button,.wide-edit .seg button+button{border-left:0}
+.tabs [aria-selected=true],#lift .seg [aria-pressed=true],.sheet .seg [aria-pressed=true],.wide-edit .seg [aria-pressed=true]{background:var(--lift);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+/* panels */
+#stack .side{display:grid;gap:12px}
+#stack .side>section,#stack .side>section:first-child{background:var(--bg);border:0;border-radius:16px;padding:16px}
+#lift-tools button{font-size:14.5px!important;padding:8px 0!important}
+#lift .side>section,#lift .side>section:first-child,#lift .side>.send:first-child{background:var(--bg);border:0;border-radius:16px;padding:16px;margin-bottom:12px}
+#stack li:last-child{border-bottom:0}#stack ol.base{border-top:1px solid var(--line)}
+#stack .row{min-height:66px}#stack .row .edit{background:none;color:var(--soft);padding:10px 8px}#stack .grip{min-width:32px;justify-items:start}#stack .row{grid-template-columns:28px minmax(0,1fr) auto 52px}#stack .base .row{grid-template-columns:28px 52px minmax(0,1fr) auto}
+#stack .thumb{border-radius:9px}
+#stack #list .row{grid-template-columns:28px minmax(0,1fr) 40px 50px;min-height:54px}#stack .tap{min-height:52px;gap:12px}#stack .tap .ico{width:24px;height:24px;color:var(--soft)}#stack #list:not(.iconed) .slot0{display:none}.slot0{flex:none;width:24px;height:24px;display:block}
+#stack .row .edit{padding:0;min-width:40px;display:grid;place-items:center}#stack .row .edit .ico{width:20px;height:20px}
+#stack .side>details{background:var(--bg);border-radius:16px;padding:0 16px}#extras summary{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:17px;font-weight:620;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}#extras summary::-webkit-details-marker{display:none}#extras summary .ico{width:22px;height:22px;color:var(--soft);transition:transform .2s}#extras[open] summary .ico{transform:rotate(180deg)}#stack .side>#extras[open]{padding-bottom:16px}#extras>*+*{margin-top:8px}#stack #extras ol.base{border-top:0;margin-top:0}
+#stack .quiet button{background:none;color:var(--soft);padding:10px 4px;font-size:15px}
+#layer .look{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}#layer .look .thumb{width:100%;height:148px;border-radius:14px;padding:8px}#layer .look>div{display:grid;gap:8px}#layer .look button{min-height:44px;font-size:15px}
+#stack li.drag{border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+#stack .stage,#lift .stage{border-radius:16px;background-size:16px 16px}
+#stack .start,#lift .slot{border-width:1.5px;border-radius:16px;background:none}#stack .start b{font-size:17px}
+.sw input{width:50px}.sw input:checked::after{left:23px}.sw input::after{box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .18s ease-out}.sw input{transition:background-color .18s}
+.card .open,#lift .picks .shot{border-radius:14px;background:var(--bg)}.card .meta button{background:none;color:var(--soft)}
+#lift-manyClear{flex:0 0 auto!important;background:none!important;color:var(--soft)!important}
+#install,#update{background:var(--bg);border-radius:14px;padding:12px 14px}
+/* sheets */
+dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-shadow:0 12px 50px rgba(0,0,0,.32)}.sheet[open]{gap:12px}
+#layer .bar button{font-size:14.5px;white-space:nowrap;padding:10px 4px}.pickIcon{padding:10px 14px}
+#icons{padding-top:0}#icons .head{position:sticky;top:0;z-index:1;background:var(--bg);padding:14px 0 10px;margin-bottom:-8px;flex-wrap:wrap}#icons .head h2{flex:1 1 auto}#iconFind{flex:1 0 100%;-webkit-appearance:none;appearance:none}#icons[open]{height:calc(100svh - 24px);max-height:760px;align-content:start}#iconNone{margin:6px 0}
+#iconGrid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:4px}#iconGrid button{background:none;justify-content:flex-start;padding:12px 2px 10px;font-size:12px;color:var(--soft)}#iconGrid .ico,#iconGrid .aa{color:var(--ink)}
+#iconGrid [aria-pressed=true]{background:var(--tray);border-color:transparent;box-shadow:inset 0 0 0 2px var(--film);color:var(--ink)}
+.wide-edit{border-radius:0}
+@media(prefers-color-scheme:dark){dialog:not(.wide-edit){box-shadow:0 0 0 1px #3a3a3e,0 16px 60px #000}.sheet::backdrop{background:rgba(0,0,0,.5)}}
+/* glass: a blurred, brightened view of what is behind, a bright rim where light catches the top edge, and a soft lower glow */
+#stack .tl button,.full #stack .chips button,#lift .zoom button,.wide-edit .stage button{--tint:rgba(24,24,28,.52);position:relative;border:0;border-radius:22px;color:#fff;font-weight:560;padding:10px 15px;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.04) 48%,rgba(255,255,255,.1)),var(--tint);-webkit-backdrop-filter:blur(14px) saturate(1.9) brightness(.8);backdrop-filter:blur(14px) saturate(1.9) brightness(.8);box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 0 0 .75px rgba(255,255,255,.2),inset 0 -1px .5px rgba(255,255,255,.22),inset 0 -10px 14px -10px rgba(255,255,255,.22),0 5px 18px rgba(0,0,0,.24);transition:transform .25s cubic-bezier(.3,1.6,.5,1),background-color .25s}
+#stack .wide-edit .stage button,.wide-edit .stage button{position:absolute}
+#stack .tl button:active,.full #stack .chips button:active,#lift .zoom button:active,.wide-edit .stage button:active{transform:scale(1.06)}
+#stack .tl #zfit,.wide-edit .stage .zfit,#lift .zoom .zfit{width:44px;height:44px;padding:0;display:grid;place-items:center}#stack .tl #zfit .ico,.zfit .ico{width:22px;height:22px}#lift .zoom button{padding:8px 0;width:44px}
+.full #stack .chips button[aria-pressed=true]{--tint:color-mix(in srgb,var(--film) 88%,transparent);color:#fff}
+.full #stack .chips{gap:8px;padding-top:24px}.full #stack .chips .pic{width:54px;padding:9px 0;display:grid;place-items:center}
+@media(prefers-reduced-transparency:reduce){#stack .tl button,.full #stack .chips button,#lift .zoom button,.wide-edit .stage button{--tint:#2a2a2d;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media(prefers-reduced-motion:reduce){button,#stack button,#lift button,.sw input,.sw input::after{transition:none!important}button:active{transform:none!important}}
 </style></head><body>
 <main>
 <header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Photos</button><button role="tab" id="tab-stack" aria-controls="stack">Layers</button><button role="tab" id="tab-sets" aria-controls="sets">Saved</button></div></header>
@@ -262,16 +312,17 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
     <div class="tl"><button id="zfit" hidden>Fit</button><button id="play">Play</button><button id="playStop" hidden>Stop</button><button id="allFlip" class="big">All off</button><button id="bareOn" class="big" aria-label="Hide buttons">Hide</button><button id="full" aria-pressed="false">Full screen</button></div><button id="bareOff" class="vh">Show buttons</button><p class="small" id="bareHint" aria-hidden="true">Tap the picture to bring the buttons back</p><div class="chips" id="chips" role="group" aria-label="Layers"></div></div><p class="note small soft" id="playNote" role="status" hidden></p><p class="note small" id="note" role="status"></p></div>
   <div class="side">
     <section><div class="head"><h2>Layers</h2><button id="allOn">All on</button><button id="allOff">All off</button></div>
-      <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder, or slide a layer left to delete it.</p>
       <ol id="list"></ol>
+      <div class="bar"><label class="pick">Add from photos<input type="file" id="morePhotos" accept="image/*" multiple></label><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div></section>
+    <details id="extras"><summary>More options<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
       <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the background picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
-      <button id="combine" class="wide" hidden>Combine bits of layers</button>
-      <div class="bar"><label class="pick">Add from photos<input type="file" id="morePhotos" accept="image/*" multiple></label><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div>
       <label class="sw"><input type="checkbox" id="fade" checked><span>Fade when I tap a switch</span></label>
-      <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" aria-label="Fade time" min="0.5" max="15" step="0.5" value="3"></label></section>
+      <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" aria-label="Fade time" min="0.5" max="15" step="0.5" value="3"></label>
+      <button id="combine" class="wide" hidden>Combine bits of layers</button>
+      <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder, or slide a layer left to delete it.</p></details>
     <section class="setbar"><h2>Save</h2><label class="small" for="setName">Name this set</label><input class="field" id="setName" autocomplete="off" maxlength="80" enterkeyhint="done">
       <div class="bar"><button class="main" id="saveSet">Save set</button><button id="saveNew" hidden>Save as new set</button></div><p class="small soft" id="setNote" role="status"></p>
-      <div class="bar"><button id="save">Save as a picture</button><button id="reset">Start a new set</button></div></section>
+      <div class="bar quiet"><button id="save">Save as a picture</button><button id="reset">Start a new set</button></div></section>
   </div>
 </div></div>
 <div id="sets" role="tabpanel" aria-labelledby="tab-sets" hidden><p class="soft" id="setsLead"></p><ul class="shelf" id="shelf"></ul><div style="display:flex;flex-wrap:wrap;gap:8px"><button id="setsNew">New set</button></div><p class="small soft" id="setsWhere" style="margin-top:14px"></p></div>
@@ -312,12 +363,12 @@ h3{font-size:16px;font-weight:650;margin:0}#playWaits{list-style:none;margin:0;p
 <label class="sw"><input type="checkbox" id="join-copy"><span>Leave the originals as they are</span></label>
 <p class="small soft" id="join-plan" role="status" style="margin:0"></p><button class="main" id="join-done">Combine</button></dialog>
 <dialog id="layer" class="sheet" aria-labelledby="layerTitle"><h2 id="layerTitle" class="vh">Edit layer</h2>
-<div class="head"><img class="thumb" id="layerThumb" alt=""><input class="field" id="layerName" aria-label="Layer name" autocomplete="off" maxlength="80" enterkeyhint="done"><button class="main" id="layerDone" autofocus>Done</button></div>
-<div class="bar two"><button id="layerClean">Clean up</button><button id="layerSplit">Split</button><button id="layerCut">Redo cut-out</button></div><p class="small soft" id="layerCutWhy" style="margin:-4px 0 0">Redo needs the original photos, and those aren’t kept once you close the app or open a saved set.</p>
+<div class="head"><input class="field" id="layerName" aria-label="Layer name" autocomplete="off" maxlength="80" enterkeyhint="done"><button class="main" id="layerDone" autofocus>Done</button></div>
+<div class="look"><img class="thumb" id="layerThumb" alt=""><div><button id="layerClean">Clean up</button><button id="layerSplit">Split</button><button id="layerCut">Redo cut-out</button></div></div><p class="small soft" id="layerCutWhy" style="margin:-4px 0 0">Redo needs the original photos, and those aren’t kept once you close the app or open a saved set.</p>
 <div class="see"><label class="sw"><input type="checkbox" role="switch" id="layerShow"><span>Show</span></label><label class="rng"><span class="small">Opacity <output id="layerOpOut"></output></span><input type="range" id="layerOp" aria-label="Opacity" min="0" max="100"></label></div>
 <button id="layerIcon" class="pickIcon"><span id="layerIconPic"></span><span><b>Full screen icon</b><small id="layerIconName" class="soft"></small></span></button>
 <div class="bar"><button id="layerUp">Bring forward</button><button id="layerDown">Send back</button><button id="layerDel">Remove</button></div></dialog>
-<dialog id="icons" class="sheet" aria-labelledby="iconsTitle"><div class="head"><h2 id="iconsTitle">Choose an icon</h2><button id="iconsDone">Cancel</button></div><div id="iconGrid"></div></dialog>
+<dialog id="icons" class="sheet" aria-labelledby="iconsTitle"><div class="head"><h2 id="iconsTitle">Choose an icon</h2><button id="iconsDone">Cancel</button><input type="search" class="field" id="iconFind" placeholder="Search, such as boots or jumper" aria-label="Search icons" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done"></div><p class="small soft" id="iconNone" role="status" hidden>Nothing matches that. Try another word, or clear the search to see them all.</p><div id="iconGrid"></div></dialog>
 <dialog id="ask"><p id="askText" style="margin:0"></p><div class="bar" id="askBar"></div></dialog>
 <script src="home.js"></script>
 <script src="icons.js"></script>

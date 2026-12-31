@@ -32,9 +32,56 @@ window.layerIcons = (() => {
     necklace: ['Necklace', 'M5 2.500c0 7.500 3 11.500 7 12.500 4-1 7-5 7-12.500M9.500 17.700a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0'],
     earrings: ['Earrings', 'M7 3v4.500M7 7.500l-2.800 6a3.100 3.100 0 1 0 5.600 0zM17 3v4.500M17 7.500l-2.800 6a3.100 3.100 0 1 0 5.600 0z'],
     watch: ['Watch', 'M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0M9 8l.5-5.500h5L15 8M9 16l.5 5.500h5L15 16M12 9.500V12l1.700 1'],
+    purse: ['Purse', 'M4 10.500h16c.8 0 1.300.6 1.200 1.400l-1 7.700c-.1.800-.7 1.400-1.500 1.400H5.300c-.8 0-1.400-.6-1.500-1.400l-1-7.700c-.1-.8.4-1.400 1.200-1.400zM6.200 10.500C6.200 5.200 8.600 2.500 12 2.500s5.800 2.700 5.800 8M3 12.500c1.700 2.400 4.500 3.600 7.500 3.700M21 12.500c-1.700 2.400-4.500 3.600-7.500 3.700M10.500 14.600h3v3.200h-3z'],
     bag: ['Bag', 'M5 9.500h14L20.500 20.500h-17zM8.500 12.500V7a3.500 3.500 0 0 1 7 0v5.500']
   };
   const draw = d => { const n = 'http://www.w3.org/2000/svg', s = document.createElementNS(n, 'svg'), p = document.createElementNS(n, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ico'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; };
+  // everyday names for each, singular. The last clothing word in a name wins, so a denim jacket is a jacket and a shirt dress is a dress
+  const WORDS = {
+    bra: 'bra,bralette,brassiere,bikini,bikini top,swim top,bandeau,lingerie,corset,bustier',
+    briefs: 'brief,panty,pantie,knicker,underwear,undies,underpant,thong,g string,gstring,boxer,boxer short,bikini bottom,bikini brief,swim bottom,panty brief,boyshort,boy short',
+    swimsuit: 'swimsuit,swim suit,swimwear,swimming costume,bathing suit,one piece,bodysuit,body suit,leotard,monokini,teddy',
+    tank: 'tank,tank top,vest,vest top,singlet,camisole,cami,cami top,crop top,halter,halter top,halterneck,tube top,sleeveless top',
+    tshirt: 'tshirt,t shirt,tee,tee shirt,top,polo,polo shirt,jersey',
+    shirt: 'shirt,blouse,button up,button down,button down shirt,flannel,tunic',
+    sweater: 'sweater,jumper,pullover,cardigan,cardi,knit,knitwear,turtleneck,turtle neck,roll neck,sweatshirt,sweat shirt,fleece',
+    hoodie: 'hoodie,hoody',
+    jacket: 'jacket,blazer,bomber,puffer,windbreaker,anorak,gilet,waistcoat,suit,suit jacket,tuxedo',
+    coat: 'coat,overcoat,raincoat,trench,trenchcoat,parka,peacoat,robe,bathrobe,dressing gown,kimono',
+    dress: 'dress,gown,sundress,minidress,nightdress,nightgown,nightie,negligee,chemise,slip,frock',
+    skirt: 'skirt,miniskirt,mini,kilt,sarong,tutu',
+    shorts: 'short,hotpant,hot pant,trunk,swimming trunk,swim short,bermuda',
+    pants: 'pant,trouser,jean,denim,chino,slack,jogger,sweatpant,sweat pant,track pant,cargo,corduroy,cord,capri,culotte,pyjama,pajama',
+    leggings: 'legging,tight,jegging,yoga pant',
+    jumpsuit: 'jumpsuit,jump suit,overall,dungaree,romper,playsuit,catsuit,onesie',
+    stockings: 'stocking,pantyhose,hosiery,hose,nylon,fishnet,hold up,thigh high,garter,suspender',
+    socks: 'sock,knee high,knee sock,leg warmer',
+    trainers: 'sneaker,trainer,shoe,runner,running shoe,loafer,brogue,oxford,flat,slipper,converse,footwear,kick',
+    boots: 'boot,bootie,booty,wellie,welly,wellington',
+    heels: 'heel,high heel,stiletto,pump,sandal,wedge,mule,platform',
+    hat: 'hat,fedora,sunhat,beanie,beret,bonnet,cowboy hat',
+    cap: 'cap,baseball cap,snapback,visor',
+    glasses: 'glasses,sunglasses,eyeglasses,spec,spectacle,shade,sunnies',
+    scarf: 'scarf,scarves,shawl,pashmina,bandana,wrap,snood',
+    gloves: 'glove,mitten,mitt',
+    belt: 'belt,waistband',
+    tie: 'tie,necktie,bow tie,bowtie,cravat',
+    necklace: 'necklace,pendant,chain,choker,locket,jewellery,jewelry',
+    earrings: 'earring,ear ring,hoop,stud',
+    watch: 'watch,wristwatch',
+    purse: 'purse,handbag,hand bag,clutch,clutch bag,shoulder bag,crossbody',
+    bag: 'bag,tote,tote bag,satchel,backpack,back pack,rucksack'
+  };
+  const one = w => /ss$/.test(w) ? w : /(ss|x|ch|sh)es$/.test(w) ? w.slice(0, -2) : /ies$/.test(w) && w.length > 4 ? w.slice(0, -3) + 'y' : w.replace(/s$/, ''), plainWords = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/['’]s?\b/g, '').split(/[^a-z]+/).filter(Boolean).map(one), book = new Map();
+  for (const k in WORDS) for (const w of WORDS[k].split(',')) book.set(plainWords(w).join(' '), k);
+  function guess(name) { // the pictogram a layer's own name asks for, or null
+    for (const part of String(name || '').split(/\b(?:with|and|over|under|on)\b|[&+,/(]/i)) { const w = plainWords(part); if (w.at(-1) === 'layer' && w.at(-2) === 'top') continue; if (w.at(-1) === 'layer') w.pop(); for (let e = w.length; e > 0; e--) for (let n = Math.min(3, e); n > 0; n--) { const k = book.get(w.slice(e - n, e).join(' ')); if (k) return k; } } return null;
+  }
+  function find(text) { // pictograms for what has been typed so far: every typed word must begin a word of the label or of one everyday name
+    const q = plainWords(text), raw = String(text).toLowerCase().split(/[^a-z]+/).filter(Boolean); if (!raw.length) return null;
+    const fits = t => { const w = [...t.toLowerCase().split(/[^a-z]+/), ...plainWords(t)]; return raw.every((r, n) => w.some(x => x.startsWith(r) || (q[n] && x.startsWith(q[n])))); };
+    return Object.keys(SET).filter(k => fits(SET[k][0]) || WORDS[k].split(',').some(fits));
+  }
   const has = k => typeof k === 'string' && Object.hasOwn(SET, k);
-  return { keys: Object.keys(SET), has, name: k => has(k) ? SET[k][0] : '', svg: k => has(k) ? draw(SET[k][1]) : null, fill: () => draw('M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500'), fit: () => draw('M19.500 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20') };
+  return { keys: Object.keys(SET), has, guess, find, of: p => has(p.icon) ? p.icon : p.icon === 'none' ? null : guess(p.name), name: k => has(k) ? SET[k][0] : '', svg: k => has(k) ? draw(SET[k][1]) : null, fill: () => draw('M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500'), fit: () => draw('M19.500 10.500h-6v-6M13.500 10.500L20 4M4.500 13.500h6v6M10.500 13.500L4 20') };
 })();
