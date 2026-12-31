@@ -38,7 +38,7 @@ const tidy = f => (typeof f === 'string' ? f : f.name || 'Picture').replace(/\.[
 function element(p) { p.url = p.url || URL.createObjectURL(p.blob); p.el = new Image(); p.el.alt = ''; p.el.draggable = false; p.el.src = p.url; return p; }
 
 async function setBase(file, im) {
-  const w = im.naturalWidth, h = im.naturalHeight, old = base; base = element({ id: 'base', name: old ? old.name : 'Background', blob: file, x: 0, y: 0, w, h, on: true, op: 1 });
+  const w = im.naturalWidth, h = im.naturalHeight, old = base; base = element({ id: 'base', name: old ? old.name : 'Background', blob: file, x: 0, y: 0, w, h, on: true, op: 1, wait: old ? old.wait || 0 : 0 });
   if (old) { URL.revokeObjectURL(old.url); const kx = w / old.w, ky = h / old.h; if (kx !== 1 || ky !== 1) for (const l of layers) { l.x *= kx; l.w *= kx; l.y *= ky; l.h *= ky; if (l.fit) { l.fit.k *= kx; l.fit.ox *= kx; l.fit.ky *= ky; l.fit.oy *= ky; } } }
   await keepPic(base);
 }
@@ -193,26 +193,26 @@ function lights() { for (const p of layers) { const v = level(p), on = v > 0; p.
 const lit = () => layers.some(l => level(l) > 0); // anything showing just now
 const waits = cast => cast.reduce((s, l) => s + (l.wait || 0), 0), long = t => t < 60 ? `${t} s` : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`, due = () => { const on = layers.filter(l => l.on); return on.length ? on : layers; };
 function pauses() { // one row for each layer that will play
-  const box = $('playWaits'); box.textContent = ''; for (const p of due()) { const out = make('output', { textContent: `${p.wait || 0} s` }), less = make('button', { textContent: '−' }), more = make('button', { textContent: '+' }); less.setAttribute('aria-label', `Shorter pause on ${p.name}`); more.setAttribute('aria-label', `Longer pause on ${p.name}`);
-    const by = d => { p.wait = clamp((p.wait || 0) + d, 0, 60); out.textContent = `${p.wait} s`; out.classList.toggle('set', p.wait > 0); less.disabled = !p.wait; more.disabled = p.wait >= 60; }; by(0); less.onclick = () => { by(-1); playBar(); touch(); if (less.disabled) more.focus(); }; more.onclick = () => { by(1); playBar(); touch(); };
-    box.append(make('li', {}, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name }), less, out, more)); }
+  const box = $('playWaits'); box.textContent = ''; const ends = mode() === 'once'; for (const p of [...due(), base].filter(Boolean)) { const out = make('output', { textContent: `${p.wait || 0} s` }), less = make('button', { textContent: '−' }), more = make('button', { textContent: '+' }); less.setAttribute('aria-label', `Shorter pause on ${p.name}`); more.setAttribute('aria-label', `Longer pause on ${p.name}`);
+    const by = d => { p.wait = clamp((p.wait || 0) + d, 0, 60); out.textContent = `${p.wait} s`; out.classList.toggle('set', p.wait > 0); const idle = p === base && ends; less.disabled = idle || !p.wait; more.disabled = idle || p.wait >= 60; }; by(0); less.onclick = () => { by(-1); playBar(); touch(); if (less.disabled) more.focus(); }; more.onclick = () => { by(1); playBar(); touch(); };
+    box.append(make('li', {}, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name }, ...(p === base ? [make('small', { className: 'soft', textContent: ends ? 'Loop or Back and forth only' : 'With every layer off' })] : [])), less, out, more)); }
 }
 function playBar() {
   $('allFlip').textContent = lit() ? 'All off' : 'All on'; $('allFlip').disabled = !layers.length;
   const go = run && run.going; $('play').textContent = go ? 'Pause' : run ? (run.ended ? 'Play again' : 'Carry on') : 'Play'; $('playStop').textContent = run && run.ended ? 'Put layers back' : 'Stop'; $('play').disabled = !layers.length; $('playStop').hidden = !run; $('playNote').hidden = !run; $('playSecsOut').textContent = $('playSecs').value + ' s'; $('playSecs').setAttribute('aria-valuetext', `${$('playSecs').value} seconds`); document.body.classList.toggle('playing', !!go);
-  if (!run) { const cast = due(), n = cast.length, rests = waits(cast), t = n * $('playSecs').value + rests; $('playPlan').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${long(t)}${rests ? `, including ${long(rests)} of pauses` : ''}.`; return; }
+  if (!run) { const cast = due(), n = cast.length, rests = waits(cast) + (mode() === 'once' || !base ? 0 : base.wait || 0), t = n * $('playSecs').value + rests; $('playPlan').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${long(t)}${rests ? `, including ${long(rests)} of pauses` : ''}.`; return; }
   if (run.ended) { $('playNote').textContent = 'Finished.'; return; }
-  const i = Math.min(run.cast.length - 1, Math.max(0, run.dir > 0 ? Math.floor(run.pos) : Math.ceil(run.pos) - 1)), t = run.fill != null ? 'Fading everything back in.' : run.hold > 0 ? `Pausing on ${run.cast[run.held].name}.` : `${run.dir > 0 ? 'Taking off' : 'Bringing back'} ${run.cast[i].name}, ${i + 1} of ${run.cast.length}.`; if ($('playNote').textContent !== t) $('playNote').textContent = t;
+  const i = Math.min(run.cast.length - 1, Math.max(0, run.dir > 0 ? Math.floor(run.pos) : Math.ceil(run.pos) - 1)), t = run.hold > 0 ? `Pausing on ${run.held < 0 ? base.name : run.cast[run.held].name}.` : run.fill != null ? 'Fading everything back in.' : `${run.dir > 0 ? 'Taking off' : 'Bringing back'} ${run.cast[i].name}, ${i + 1} of ${run.cast.length}.`; if ($('playNote').textContent !== t) $('playNote').textContent = t;
 }
 function tick(now) {
   const s = run; if (!s || !s.going) return; const dt = Math.min(250, Math.max(0, now - (s.at || now))) / 1000, n = s.cast.length; s.at = now;
-  if (s.fill != null) { s.fill += dt / $('playSecs').value; if (s.fill >= 1) { s.fill = null; s.pos = 0; s.held = -1; } } // loop: everything fades back in together, over the same time
-  else if (s.hold > 0) s.hold -= dt;
+  if (s.hold > 0) s.hold -= dt;
+  else if (s.fill != null) { s.fill += dt / $('playSecs').value; if (s.fill >= 1) { s.fill = null; s.pos = 0; s.held = -1; } } // loop: everything fades back in together, over the same time
   else { const was = s.pos, m = mode(), here = i => { if (i < 0 || i >= n || s.held === i) return false; s.held = i; s.hold = s.cast[i].wait || 0; if (!s.hold) return false; s.pos = i; return true; }; // each layer is held once per visit
     if (Number.isInteger(was) && s.dir > 0 && here(was)) { lights(); playBar(); frame = requestAnimationFrame(tick); return; }
     s.pos += s.dir * dt / $('playSecs').value; const line = s.dir > 0 ? Math.floor(s.pos) : Math.ceil(s.pos);
     if (s.dir > 0 ? line > was && line < n : line < was && line > 0) here(line);
-    if (s.dir > 0 && s.pos >= n) { s.pos = n; if (m === 'once') return finish(); s.held = -1; if (m === 'loop') s.fill = 0; else s.dir = -1; }
+    if (s.dir > 0 && s.pos >= n) { s.pos = n; if (m === 'once') return finish(); s.held = -1; s.hold = (base && base.wait) || 0; if (m === 'loop') s.fill = 0; else s.dir = -1; }
     else if (s.dir < 0 && s.pos <= 0) { s.pos = 0; if (m === 'once') { halt(); return; } here(0); s.dir = 1; } }
   lights(); playBar(); frame = requestAnimationFrame(tick);
 }
@@ -230,7 +230,7 @@ function pause() { if (!run || !run.going) return; run.going = false; cancelAnim
 function halt() { if (!run) return; cancelAnimationFrame(frame); run = null; for (const p of layers) p.el.style.transitionDuration = '0s'; lights(); sleepOk(); playBar(); } // everything goes back to how it was before Play
 function calm() { clearTimeout(rest); document.body.classList.remove('quiet'); if (run && run.going) rest = setTimeout(() => document.body.classList.add('quiet'), 2500); } // full screen clears its buttons; a tap brings them back
 $('play').onclick = () => { if (run) return run.going ? pause() : play(); if (!layers.length || busy) return; pauses(); playBar(); $('playBox').showModal(); $('playBox').scrollTop = 0; }; $('play2').onclick = () => { $('playBox').close(); note(''); play(); }; $('playStop').onclick = halt; $('playCancel').onclick = () => $('playBox').close(); $('playBox').onclick = e => { if (e.target === $('playBox')) $('playBox').close(); };
-$('playMode').onclick = e => { const m = e.target.dataset.m; if (m) { setMode(m); playBar(); touch(); } }; $('playSecs').oninput = () => { playBar(); touch(); };
+$('playMode').onclick = e => { const m = e.target.dataset.m; if (m) { setMode(m); pauses(); playBar(); touch(); } }; $('playSecs').oninput = () => { playBar(); touch(); };
 stage.addEventListener('pointerdown', calm, true); stage.addEventListener('pointermove', calm, true); stage.addEventListener('focusin', calm); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run && run.going) stayAwake(); });
 
 /* full screen: everything on or off in one go, and a clean view with no buttons until the picture is tapped */
