@@ -155,16 +155,17 @@ function swipe(li, row, p) {
   for (const t of ['pointerup', 'pointercancel']) row.addEventListener(t, end);
   row.addEventListener('dragstart', e => e.preventDefault()); row.addEventListener('click', e => { if (!mute && ajar !== li) return; e.preventDefault(); e.stopPropagation(); if (!mute) shut(); mute = false; }, true); // the end of a slide is not a tap, and a tap on an open row only closes it
 }
-function dragRow(e, li, p) {
-  halt();
-  if (e.button > 0) return; e.preventDefault(); const g = e.currentTarget, ol = $('list'); try { g.setPointerCapture(e.pointerId); } catch {}
-  let y0 = e.clientY, last = e.clientY, raf = 0; li.classList.add('drag');
-  const place = () => { li.style.transform = `translateY(${last - y0}px)`; const r = li.getBoundingClientRect(), mid = r.top + r.height / 2, a = li.previousElementSibling, b = li.nextElementSibling;
-    if (a) { const q = a.getBoundingClientRect(); if (mid < q.top + q.height / 2) { const t = li.offsetTop; a.before(li); y0 += li.offsetTop - t; } } if (b && li.nextElementSibling === b) { const q = b.getBoundingClientRect(); if (mid > q.top + q.height / 2) { const t = li.offsetTop; b.after(li); y0 += li.offsetTop - t; } }
-    li.style.transform = `translateY(${last - y0}px)`; };
-  const creep = () => { const top = innerWidth < 860 ? $('stage').getBoundingClientRect().bottom + 30 : 50, d = last < top ? -7 : last > innerHeight - 50 ? 7 : 0; if (d) { const s = scrollY; scrollBy(0, d); y0 -= scrollY - s; place(); } raf = requestAnimationFrame(creep); }; raf = requestAnimationFrame(creep);
-  const move = v => { last = v.clientY; place(); }, end = () => { cancelAnimationFrame(raf); for (const [t, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end], ['lostpointercapture', end]]) g.removeEventListener(t, f); const order = [...ol.children].indexOf(li), from = layers.indexOf(p); if (order >= 0 && order !== from) { layers.splice(order, 0, ...layers.splice(from, 1)); draw(); touch(); } else draw(); };
-  for (const [t, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end], ['lostpointercapture', end]]) g.addEventListener(t, f);
+function dragRow(e, li, p) { // the row follows the finger and the others slide out of its way. Nothing moves in the page itself until it is let go: moving a held row makes the browser drop the drag
+  halt(); shut();
+  if (e.button > 0 || document.querySelector('#list .drag')) return; e.preventDefault(); const g = e.currentTarget, id = e.pointerId, ol = $('list'), rows = [...ol.children], from = rows.indexOf(li), tall = li.offsetHeight; try { g.setPointerCapture(id); } catch {}
+  const tops = rows.map(r => r.offsetTop - rows[0].offsetTop), mids = rows.map((r, i) => tops[i] + r.offsetHeight / 2), room = tops[rows.length - 1] + rows[rows.length - 1].offsetHeight - tall, y0 = e.clientY + scrollY; let last = e.clientY, raf = 0, to = from, moved = false; li.classList.add('drag'); ol.classList.add('sorting');
+  const place = () => { const top = clamp(tops[from] + last + scrollY - y0, 0, room); li.style.transform = `translateY(${top - tops[from]}px)`; to = from; while (to < rows.length - 1 && top + tall > mids[to + 1]) to++; while (to > 0 && top < mids[to - 1]) to--;
+    rows.forEach((r, i) => { if (r !== li) r.style.transform = i > from && i <= to ? `translateY(${-tall}px)` : i < from && i >= to ? `translateY(${tall}px)` : ''; }); };
+  const creep = () => { const top = innerWidth < 860 ? $('stage').getBoundingClientRect().bottom + 30 : 50, r = ol.getBoundingClientRect(), low = innerHeight - 50, d = !moved ? 0 : last < top && r.top < top - 20 ? -clamp(Math.ceil((top - last) / 7), 1, 8) : last > low && r.bottom > innerHeight - 20 ? clamp(Math.ceil((last - low) / 7), 1, 8) : 0; if (d) { scrollBy(0, d); place(); } raf = requestAnimationFrame(creep); }; raf = requestAnimationFrame(creep); // near an edge the page scrolls, faster the closer the finger gets, so any place can be reached
+  const move = v => { if (v.pointerId !== id) return; last = v.clientY; moved = moved || Math.abs(last + scrollY - y0) > 6; place(); };
+  const ends = ['pointerup', 'pointercancel', 'lostpointercapture'], end = v => { if (v.pointerId !== id) return; cancelAnimationFrame(raf); g.removeEventListener('pointermove', move); for (const t of ends) g.removeEventListener(t, end); ol.classList.remove('sorting'); if (!li.isConnected) return;
+    const was = layers.indexOf(p); if (was >= 0 && to !== was) { layers.splice(to, 0, ...layers.splice(was, 1)); draw(); touch(); } else draw(); };
+  g.addEventListener('pointermove', move); for (const t of ends) g.addEventListener(t, end);
 }
 
 /* ---------- looking closer ---------- */
