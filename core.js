@@ -332,6 +332,16 @@ function detect(src, base, w, h, opt, tick) {
   const slid = new Uint8Array(N);
   if (strip) { const non = new Uint8Array(N); for (let i = 0; i < N; i++) non[i] = label[i] === 1 ? 0 : 1; const t = distance(non, w, h); for (let i = 0; i < N; i++) non[i] = t[i] > 18 * px ? 1 : 0; const f = distance(non, w, h);
     for (let i = 0; i < N; i++) if (strip(i) && f[i] > 24 * px) { slid[i] = clamp((f[i] / 3 / px - 8) * 9, 1, 255); label[i] = 2; } }   // fades out over ~28 px
+  // "the same surface, only darker" can also be an object that happens to be a darker shade of what is under it (tan leather
+  // over skin). A shadow keeps the hue closely; a patch whose hue moved and that the object surrounds is part of the object
+  { const reach = Math.round(.15 * Math.max(w, h)), hit = new Uint8Array(N), far = 1e6, cand = new Uint8Array(N);
+    for (let i = 0; i < N; i++) cand[i] = changed[i] && label[i] !== 1 && !slid[i] && !(moved && moved[i]) && rel[i] >= 118 && bright[i] > 30 ? 1 : 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const run = new Int32Array(N);
+      for (let n = 0; n < N; n++) { const i = dy < 0 || (!dy && dx < 0) ? N - 1 - n : n, x = i % w, y = (i / w) | 0, X = x - dx, Y = y - dy;
+        run[i] = label[i] === 1 ? 0 : X < 0 || Y < 0 || X >= w || Y >= h ? far : run[Y * w + X] + 1; if (run[i] <= reach) hit[i]++; } }
+    const { lab, info } = components(cand, w, h), sum = new Float64Array(info.length), hue = new Float64Array(info.length);
+    for (let i = 0; i < N; i++) if (lab[i]) { sum[lab[i]] += hit[i]; hue[lab[i]] += rel[i]; }
+    for (let i = 0; i < N; i++) { const q = lab[i]; if (q && sum[q] >= 5 * info[q].area && hue[q] >= 125 * info[q].area) label[i] = 1; } }
   // drop crumbs, close pinholes
   const crumb = Math.max(12, (opt.crumb == null ? 1 : opt.crumb) * 250 * px * px);
   { const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = label[i] === 1 ? 1 : 0; const { lab, info } = components(m, w, h);
@@ -349,6 +359,9 @@ function compose(src, base, w, h, det, edit, opt) {
   const obj = new Uint8Array(N); for (let i = 0; i < N; i++) obj[i] = edit && edit[i] ? (edit[i] === 1 ? 1 : 0) : label[i] === 1 ? 1 : 0;
   const inv = new Uint8Array(N); for (let i = 0; i < N; i++) inv[i] = obj[i] ^ 1;
   const dIn = distance(inv, w, h), dOut = distance(obj, w, h), ring = 7;      // 7/3 px on either side of the edge
+  // where the two sides are too alike in colour to measure a blend, the edge follows the outline with its steps smoothed out
+  const soft = new Float32Array(N), sr = Math.max(1, Math.round(1.5 * (det.px || 1)));
+  { const t = new Float32Array(N); windows(w, h, sr, 1, (i, f) => { f[0] = obj[i]; }, (i, m) => { t[i] = m[0]; }); windows(w, h, sr, 1, (i, f) => { f[0] = t[i]; }, (i, m) => { soft[i] = m[0]; }); }
   const RW = 5, sum = [new Float64Array(3), new Float64Array(3), new Float64Array(3)];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, p = i * 4, er = edit && edit[i] === 2, ad = edit && edit[i] === 1;
@@ -365,6 +378,8 @@ function compose(src, base, w, h, det, edit, opt) {
         let vv = 0, vd = 0; const g = [0, 0, 0];
         for (let c = 0; c < 3; c++) { g[c] = Math.min(255, G[p + c] * clamp((a[c] + no) / (b[c] + no), .05, 1.6)); f[c] /= nf; const v = f[c] - g[c]; vv += v * v; vd += v * (src[p + c] - g[c]); }
         if (vv > 900) { al = clamp(vd / vv, 0, 1); al = al < .06 ? 0 : al > .94 ? 1 : al; if (al > 0 && al < 1) F = [0, 1, 2].map(c => clamp((src[p + c] - (1 - al) * g[c]) / al, 0, 255)); }
+        else if (changed[i] && Math.max(Math.abs(f[0] - a[0] / no), Math.abs(f[1] - a[1] / no), Math.abs(f[2] - a[2] / no)) < 8) al = 1;   // no edge in src: only base has one here, so cover it
+        else { al = clamp((soft[i] - .15) / .7, 0, 1); al = al < .06 ? 0 : al > .94 ? 1 : al; if (al > 0 && al < 1 && !obj[i]) F = [f[0], f[1], f[2]]; }
       }
     }
     const inRing = !obj[i] ? dOut[i] <= ring : true;
