@@ -2,7 +2,7 @@
 {
 const $ = id => document.getElementById('lift-' + id), page = document.getElementById('lift');
 const pics = { A: null, B: null }, view = $('view'), vx = view.getContext('2d'), scratch = document.createElement('canvas');
-let W = 0, H = 0, ds = 1, cBase = null, cLayer = null, reg = null, box = null, regions = [], actions = [], undone = [], mode = 'stack', tool = 'move', stroke = null, hover = null;
+let W = 0, H = 0, ds = 1, cBase = null, cLayer = null, reg = null, box = null, regions = [], actions = [], undone = [], mode = 'stack', tool = 'move', stroke = null, hover = null, tip = null;
 let cam = { s: 1, x: 0, y: 0, fit: 1 }, worker = null, seq = 0, busy = false, again = null, files = {}, waiting = {}, stamp = 0;
 
 /* ---------- worker ---------- */
@@ -64,7 +64,7 @@ const note = t => { $('saveNote').textContent = t; };
 const NOTES = { move: 'Drag to move around, pinch or scroll to zoom.', piece: '', add: 'Paint over anything the layer missed.', erase: 'Paint over anything that should not be in the layer.' };
 function tools() {
   const flip = new Set(offList()), off = regions.filter(r => ($('clean').checked && !!r.stray) !== flip.has(r.id)).length, n = regions.length; NOTES.piece = n ? `${n} separate ${n === 1 ? 'piece' : 'pieces'} found${off ? `, ${off} dropped` : ''}. Tap one to drop it, or tap a dashed box to bring that one back.` : 'No pieces found.';
-  $('toolNote').textContent = NOTES[tool]; $('brushRow').hidden = tool !== 'add' && tool !== 'erase'; $('brushOut').textContent = $('brush').value + ' px';
+  $('toolNote').textContent = NOTES[tool] + (brushing() && touchy && +$('gap').value ? ' The brush sits just above your finger. To reach the bottom edge, slide the picture up with two fingers.' : ''); $('brushRow').hidden = !brushing(); $('gapRow').hidden = !brushing() || !touchy; $('brushOut').textContent = $('brush').value + ' px';
   $('undo').disabled = $('clear').disabled = !actions.length; $('redo').disabled = !undone.length;
   for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.t === tool); for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.v === mode);
   view.style.touchAction = tool === 'move' && cam.s <= cam.fit * 1.01 ? 'pan-y' : 'none'; view.style.cursor = tool === 'move' ? 'grab' : tool === 'piece' ? 'pointer' : 'crosshair';
@@ -80,12 +80,16 @@ function editMap() {
 }
 function offList() { const s = new Set(); for (const a of actions) if (a.k === 'piece') s.has(a.id) ? s.delete(a.id) : s.add(a.id); return [...s]; }
 const redo = () => { tools(); send({ t: 'compose', opt: opt() }); };
+// The brush sits above the fingertip, as it does in Clean up, and the two screens share the setting. raise() is how far up, in canvas px; the gap is measured from the brush's edge
+const touchy = matchMedia('(any-pointer:coarse)').matches, twin = document.getElementById('clean-gap'); $('gap').value = twin.value;
+const brushing = () => tool === 'add' || tool === 'erase', raise = () => { const g = touchy ? +$('gap').value : 0; return g * Math.min(3, devicePixelRatio || 1) + $('brush').value / 2 * cam.s * Math.min(1, g / 20); };
 const act = a => { actions.push(a); undone = []; redo(); };
 
 /* ---------- drawing the stage ---------- */
 function size() { const r = $('stage').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); view.width = scratch.width = Math.max(1, Math.round(r.width * d)); view.height = scratch.height = Math.max(1, Math.round(r.height * d)); }
 function fit() { size(); cam.fit = Math.min(view.width / W, view.height / H); cam.s = cam.fit; cam.x = (view.width - W * cam.s) / 2; cam.y = (view.height - H * cam.s) / 2; }
-function keep() { const w = W * cam.s, h = H * cam.s; cam.x = w <= view.width ? (view.width - w) / 2 : Math.min(0, Math.max(view.width - w, cam.x)); cam.y = h <= view.height ? (view.height - h) / 2 : Math.min(0, Math.max(view.height - h, cam.y)); }
+function keep() { const w = W * cam.s, h = H * cam.s + (brushing() ? raise() : 0); // room for a finger under the bottom edge
+  cam.x = w <= view.width ? (view.width - w) / 2 : Math.min(0, Math.max(view.width - w, cam.x)); cam.y = h <= view.height ? (view.height - h) / 2 : Math.min(0, Math.max(view.height - h, cam.y)); }
 function zoom(f, px, py) { const s = Math.min(Math.max(cam.s * f, cam.fit), Math.max(12, cam.fit * 4)); cam.x = px - (px - cam.x) * s / cam.s; cam.y = py - (py - cam.y) * s / cam.s; cam.s = s; keep(); tools(); draw(); }
 let queued = false; const draw = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
 function paint() {
@@ -95,23 +99,24 @@ function paint() {
   if (mode === 'mask') { const x = scratch.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, scratch.width, scratch.height); put(x, cLayer); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#e0162f'; x.fillRect(0, 0, scratch.width, scratch.height); vx.globalAlpha = .62; vx.drawImage(scratch, 0, 0); vx.globalAlpha = 1; }
   if (tool === 'piece' && regions.length) { const flip = new Set(offList()), d = Math.min(3, devicePixelRatio || 1); vx.setLineDash([6 * d, 5 * d]); for (const r of regions) if (($('clean').checked && !!r.stray) !== flip.has(r.id)) { const g = 5 * d, a = [r.x0 * cam.s + cam.x - g, r.y0 * cam.s + cam.y - g, (r.x1 - r.x0 + 1) * cam.s + 2 * g, (r.y1 - r.y0 + 1) * cam.s + 2 * g]; vx.lineWidth = 3 * d; vx.strokeStyle = '#fff'; vx.strokeRect(...a); vx.lineWidth = 1.5 * d; vx.strokeStyle = '#c4152d'; vx.strokeRect(...a); } vx.setLineDash([]); }
   if (stroke) { vx.strokeStyle = vx.fillStyle = stroke.add ? 'rgba(224,22,47,.5)' : 'rgba(255,255,255,.6)'; vx.lineCap = vx.lineJoin = 'round'; vx.lineWidth = stroke.r * 2 * cam.s; vx.beginPath(); stroke.pts.forEach(([x, y], i) => vx[i ? 'lineTo' : 'moveTo'](x * cam.s + cam.x, y * cam.s + cam.y)); if (stroke.pts.length === 1) vx.lineTo(stroke.pts[0][0] * cam.s + cam.x + .1, stroke.pts[0][1] * cam.s + cam.y); vx.stroke(); }
-  if (hover && (tool === 'add' || tool === 'erase')) { vx.beginPath(); vx.arc(hover[0], hover[1], $('brush').value / 2 * cam.s, 0, 7); vx.lineWidth = 3; vx.strokeStyle = '#fff'; vx.stroke(); vx.lineWidth = 1.5; vx.strokeStyle = '#111'; vx.stroke(); }
+  if (tip) { const d = Math.min(3, devicePixelRatio || 1); vx.beginPath(); vx.arc(...tip, 22 * d, 0, 7); vx.fillStyle = 'rgba(255,255,255,.6)'; vx.fill(); vx.lineWidth = d; vx.strokeStyle = 'rgba(0,0,0,.45)'; vx.stroke(); }
+  if (hover && brushing()) { vx.beginPath(); vx.arc(hover[0], hover[1], $('brush').value / 2 * cam.s, 0, 7); vx.lineWidth = 3; vx.strokeStyle = '#fff'; vx.stroke(); vx.lineWidth = 1.5; vx.strokeStyle = '#111'; vx.stroke(); }
 }
 
 /* ---------- fingers and mouse ---------- */
-const ptr = new Map(); let pinch = null, tap = null;
+const ptr = new Map(); let pinch = null, tap = null, up = 0;
 const pos = e => { const r = view.getBoundingClientRect(), k = view.width / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; }, img = ([x, y]) => [(x - cam.x) / cam.s, (y - cam.y) / cam.s];
 view.addEventListener('pointerdown', e => {
   if (!cBase || e.button > 0) return; const p = pos(e); ptr.set(e.pointerId, p); try { view.setPointerCapture(e.pointerId); } catch {}
   if (ptr.size === 2) { stroke = tap = null; const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; draw(); return; }
-  tap = p; if (tool === 'add' || tool === 'erase') { stroke = { k: 'stroke', add: tool === 'add', r: $('brush').value / 2, pts: [img(p)] }; hover = p; draw(); }
+  tap = p; if (tool === 'add' || tool === 'erase') { up = e.pointerType === 'touch' ? raise() : 0; tip = null; hover = [p[0], p[1] - up]; stroke = { k: 'stroke', add: tool === 'add', r: $('brush').value / 2, pts: [img(hover)] }; draw(); }
 });
 view.addEventListener('pointermove', e => {
   const p = pos(e); if (!ptr.has(e.pointerId)) { hover = e.pointerType === 'mouse' ? p : null; if (tool === 'add' || tool === 'erase') draw(); return; }
   const q = ptr.get(e.pointerId); ptr.set(e.pointerId, p);
   if (pinch && ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; cam.x += m[0] - pinch.m[0]; cam.y += m[1] - pinch.m[1]; zoom(d / Math.max(1, pinch.d), ...m); pinch = { d, m }; return; }
   if (tap && Math.hypot(p[0] - tap[0], p[1] - tap[1]) > 12) tap = null;
-  if (stroke) { for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) stroke.pts.push(img(pos(c))); hover = p; draw(); }
+  if (stroke) { for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const [x, y] = pos(c); stroke.pts.push(img([x, y - up])); } hover = [p[0], p[1] - up]; draw(); }
   else if (!pinch && (tool === 'move' || tool === 'piece') && cam.s > cam.fit * 1.01) { cam.x += p[0] - q[0]; cam.y += p[1] - q[1]; keep(); draw(); }
 });
 const lift = e => {
@@ -131,8 +136,10 @@ const ro = new ResizeObserver(() => { if (cBase && !page.hidden) { fit(); tools(
 /* ---------- controls ---------- */
 $('on').onchange = () => { $('onText').textContent = $('on').checked ? 'on' : 'off'; if (mode === 'layer') mode = 'stack'; tools(); draw(); };
 $('views').onclick = e => { const v = e.target.dataset.v; if (v) { mode = v; if (v !== 'stack') { $('on').checked = true; $('onText').textContent = 'on'; } tools(); draw(); } };
-$('tools').onclick = e => { const t = e.target.dataset.t; if (t) { tool = t; tools(); draw(); } };
-$('brush').oninput = () => { tools(); hover = [view.width / 2, view.height / 2]; draw(); }; $('brush').onchange = () => { hover = null; draw(); };
+$('tools').onclick = e => { const t = e.target.dataset.t; if (t) { tool = t; if (cBase) keep(); tools(); draw(); } };
+const demo = () => { const x = view.width / 2, y = view.height / 2, u = raise() / 2; tools(); tip = touchy ? [x, y + u] : null; hover = [x, y - u]; draw(); }, still = () => { hover = tip = null; if (cBase) keep(); draw(); }; // moving a slider shows the brush and a fingertip
+$('brush').oninput = demo; $('brush').onchange = still; $('gap').onchange = still;
+$('gap').oninput = () => { twin.value = $('gap').value; try { localStorage.setItem('layer-gap', $('gap').value); } catch {} demo(); }; twin.addEventListener('input', () => { $('gap').value = twin.value; });
 $('undo').onclick = () => { undone.push(actions.pop()); redo(); }; $('redo').onclick = () => { actions.push(undone.pop()); redo(); }; $('clear').onclick = () => { actions = []; undone = []; redo(); };
 document.addEventListener('keydown', e => { if (page.hidden) return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && cBase && !e.target.matches('.field')) { e.preventDefault(); const b = $(e.shiftKey ? 'redo' : 'undo'); if (!b.disabled) b.click(); } else if (e.key === 'Escape') $('pic').hidden = true; });
 const SENS = ['Lowest', 'Lower', 'Low', 'Normal', 'High', 'Higher', 'Highest'], labels = () => { $('sensOut').textContent = SENS[+$('sens').value + 3]; $('holesOut').textContent = $('holes').value + ' px'; };
