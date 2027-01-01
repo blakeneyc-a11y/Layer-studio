@@ -16,7 +16,7 @@ async function store(name, fn, mode = 'readwrite', again = true) { // a phone ca
 // While something is being stored or opened nothing else can be changed, so two jobs can never mix up each other's layers.
 let locks = 0, held = null; const main = document.querySelector('main');
 async function alone(fn) { if (!locks++) { held = document.activeElement; main.inert = true; } try { return await fn(); } finally { if (!--locks) { main.inert = false; if (held && held.isConnected && document.activeElement === document.body && !document.querySelector('dialog[open]')) held.focus({ preventScroll: true }); held = null; } } }
-const plain = p => ({ id: p.id, name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, wait: p.wait || 0, icon: p.icon || null, asset: p.asset || null }); let timer = 0;
+const plain = p => ({ id: p.id, name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, wait: p.wait || 0, stay: !!p.stay, icon: p.icon || null, asset: p.asset || null }); let timer = 0;
 let edits = 0; const touch = () => { note(''); dirty = true; edits++; bar(); remember(); };
 const flush = () => { clearTimeout(timer); if (!timer) return; timer = 0; if (!base) return; const m = { base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value, way, tune: { ...fx.tune }, play: playSet(), at: Date.now() };
   try { localStorage.setItem('layer-doll', JSON.stringify(m)); } catch {} store('meta', s => s.put(m, 'doll')); }; // the first is finished before the page can close, the second may not be
@@ -180,7 +180,7 @@ async function combine() { // bits of several layers become one, and the layers 
   await alone(async () => {
     const was = [...layers], made = [], out = new Set(), fresh = (p, q) => { const n = element({ id: 'l' + next++, name: p.name, on: p.on, op: p.op, wait: p.wait || 0, icon: p.icon || null, ...q }); made.push(n); return n; }, slot = was.find(p => p.id === r.slot), swap = new Map();
     for (const q of r.left) { const p = was.find(l => l.id === q.id); out.add(p); swap.set(p, q.gone ? [] : [fresh(p, { blob: q.blob, x: q.x, y: q.y, w: q.w, h: q.h })]); }
-    const used = !!r.into || (swap.has(slot) && !swap.get(slot).length), one = fresh(slot, { name: r.name, icon: r.name === slot.name ? slot.icon || null : null, blob: r.blob, x: r.x, y: r.y, w: r.w, h: r.h, on: true, wait: used ? slot.wait || 0 : 0 }); if (r.into) { out.add(slot); swap.set(slot, [one]); } else swap.set(slot, [one, ...(swap.get(slot) || [slot])]);
+    const used = !!r.into || (swap.has(slot) && !swap.get(slot).length), one = fresh(slot, { name: r.name, icon: r.name === slot.name ? slot.icon || null : null, blob: r.blob, x: r.x, y: r.y, w: r.w, h: r.h, on: true, wait: used ? slot.wait || 0 : 0, stay: used && !!slot.stay }); if (r.into) { out.add(slot); swap.set(slot, [one]); } else swap.set(slot, [one, ...(swap.get(slot) || [slot])]);
     for (const n of made) { await n.el.decode().catch(() => {}); await keepPic(n); } layers = was.flatMap(p => swap.get(p) || [p]); if (gone) clearGone(); const mine = gone = { all: [...out] }; draw(); touch();
     note(r.into ? `Added to ${r.name}.` : `Made ${r.name}.`, () => { if (gone !== mine) return; layers = was; gone = null; made.forEach(forget); draw(); touch(); });
   });
@@ -190,7 +190,7 @@ async function splitUp(p) { // one layer becomes several, in the same place in t
   if (busy || saving || opening) return; halt(); full(false); try { await p.el.decode(); await base.el.decode(); } catch {} const w = p.el.naturalWidth, h = p.el.naturalHeight; if (!w) return note(`${p.name} could not be opened to split.`);
   const kx = w / p.w, ky = h / p.h, parts = await window.layerSplit({ name: p.name, img: p.el, under: { img: base.el, x: (base.x - p.x) * kx, y: (base.y - p.y) * ky, w: base.w * kx, h: base.h * ky } }); if (!parts || parts.length < 2 || !layers.includes(p)) return;
   await alone(async () => {
-    const made = parts.map((q, n) => element({ id: 'l' + next++, name: q.name, blob: q.blob, x: p.x + q.x / kx, y: p.y + q.y / ky, w: q.w / kx, h: q.h / ky, on: p.on, op: p.op, wait: n ? 0 : p.wait || 0, icon: n ? null : p.icon || null })); for (const q of made) { await q.el.decode().catch(() => {}); await keepPic(q); }
+    const made = parts.map((q, n) => element({ id: 'l' + next++, name: q.name, blob: q.blob, x: p.x + q.x / kx, y: p.y + q.y / ky, w: q.w / kx, h: q.h / ky, on: p.on, op: p.op, wait: n ? 0 : p.wait || 0, stay: !!p.stay, icon: n ? null : p.icon || null })); for (const q of made) { await q.el.decode().catch(() => {}); await keepPic(q); }
     const i = layers.indexOf(p); layers.splice(i, 1, ...made); if (gone) clearGone(); const mine = gone = { p, i }; draw(); touch();
     note(`Split into ${made.map(q => q.name).join(' and ')}.`.replace(/ and (?=.* and )/g, ', '), () => { if (gone !== mine) return; const at = layers.findIndex(q => made.includes(q)); layers = layers.filter(q => !made.includes(q)); layers.splice(at < 0 ? Math.min(i, layers.length) : at, 0, p); gone = null; made.forEach(forget); draw(); touch(); });
   });
@@ -263,16 +263,22 @@ function light() {
   for (const p of layers) { const v = level(p), on = v > 0; look(p, p.op ? v / p.op : 0, !run || way === 'fade' ? 'fade' : back ? run.all : run.ways.get(p) || 'fade', back ? run.box : null, back && many, back || (run && run.dir < 0)); if (p.box && p.box.checked !== on) p.box.checked = on; if (p.chip && p.chip.getAttribute('aria-pressed') !== String(on)) p.chip.setAttribute('aria-pressed', on); } }
 // A pause belongs to a layer: it holds there, fully showing, before it fades out, and again once it has come back.
 const lit = () => layers.some(l => level(l) > 0); // anything showing just now
-const waits = cast => cast.reduce((s, l) => s + (l.wait || 0), 0), long = t => t < 60 ? `${t} s` : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`, due = () => { const on = layers.filter(l => l.on); return on.length ? on : layers; };
-function pauses() { // one row for each layer that will play
-  const box = $('playWaits'); box.textContent = ''; const ends = mode() === 'once'; for (const p of [...due(), base].filter(Boolean)) { const out = make('output', { textContent: `${p.wait || 0} s` }), less = make('button', { textContent: '−' }), more = make('button', { textContent: '+' }); less.setAttribute('aria-label', `Shorter pause on ${p.name}`); more.setAttribute('aria-label', `Longer pause on ${p.name}`);
+const waits = cast => cast.reduce((s, l) => s + (l.wait || 0), 0), long = t => t < 60 ? `${t} s` : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`, due = () => { const on = layers.filter(l => l.on); return on.length ? on : layers; }, goes = () => due().filter(l => !l.stay); // stay: Play leaves this one alone
+function pauses() { // one row for each layer that is on, then the background
+  const box = $('playWaits'); box.textContent = ''; const ends = mode() === 'once', some = due().some(p => p.stay);
+  for (const p of [...due(), base].filter(Boolean)) {
+    const out = make('output', { textContent: `${p.wait || 0} s` }), less = make('button', { textContent: '−' }), more = make('button', { textContent: '+' }); less.setAttribute('aria-label', `Shorter pause on ${p.name}`); more.setAttribute('aria-label', `Longer pause on ${p.name}`);
     const by = d => { p.wait = clamp((p.wait || 0) + d, 0, 60); out.textContent = `${p.wait} s`; out.classList.toggle('set', p.wait > 0); const idle = p === base && ends; less.disabled = idle || !p.wait; more.disabled = idle || p.wait >= 60; }; by(0); less.onclick = () => { by(-1); playBar(); touch(); if (less.disabled) more.focus(); }; more.onclick = () => { by(1); playBar(); touch(); };
-    box.append(make('li', {}, make('img', { className: 'thumb', src: p.url, alt: '' }), make('span', { textContent: p.name }, ...(p === base ? [make('small', { className: 'soft', textContent: ends ? 'Loop or Back and forth only' : 'With every layer off' })] : [])), less, out, more)); }
+    const row = make('li', { className: p.stay && p !== base ? 'stays' : '' }), img = make('img', { className: 'thumb', src: p.url, alt: '' }), name = make('span', { textContent: p.name }); let who;
+    if (p === base) { who = make('div', { className: 'who' }, make('i'), img, name); name.append(make('small', { className: 'soft', textContent: ends ? 'Loop or Back and forth only' : some ? 'Once the others are off' : 'With every layer off' })); }
+    else { const tick = make('input', { type: 'checkbox', checked: !p.stay, onchange: () => { p.stay = !tick.checked; row.classList.toggle('stays', p.stay); playBar(); touch(); const at = box.scrollTop; pauses(); box.scrollTop = at; box.querySelectorAll('input')[due().indexOf(p)]?.focus({ preventScroll: true }); } }); tick.setAttribute('aria-label', `Play ${p.name}`); who = make('label', { className: 'who' }, tick, img, name); }
+    row.append(who, ...(p.stay && p !== base ? [make('em', { textContent: 'Stays on' })] : [less, out, more])); box.append(row);
+  }
 }
 function playBar() {
   label($('allFlip'), lit() ? icons.bare() : icons.dressed(), lit() ? 'Undress: turn every layer off' : 'Dress: turn every layer on'); $('allFlip').disabled = !layers.length;
   const go = run && run.going; $('play').textContent = go ? 'Pause' : run ? (run.ended ? 'Play again' : 'Carry on') : 'Play'; $('playStop').textContent = run && run.ended ? 'Put layers back' : 'Stop'; $('play').disabled = !layers.length; $('playStop').hidden = !run; $('playNote').hidden = !run; $('playSecsOut').textContent = $('playSecs').value + ' s'; $('playSecs').setAttribute('aria-valuetext', `${$('playSecs').value} seconds`); document.body.classList.toggle('playing', !!go);
-  if (!run) { const cast = due(), n = cast.length, rests = waits(cast) + (mode() === 'once' || !base ? 0 : base.wait || 0), t = n * $('playSecs').value + rests; $('playPlan').textContent = !layers.length ? 'Add a layer to play.' : `Takes ${n === 1 ? 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${long(t)}${rests ? `, including ${long(rests)} of pauses` : ''}.`; return; }
+  if (!run) { const cast = goes(), n = cast.length, kept = due().length - n, rests = waits(cast) + (mode() === 'once' || !base ? 0 : base.wait || 0), t = n * $('playSecs').value + rests; $('play2').disabled = !n; $('playPlan').textContent = !layers.length ? 'Add a layer to play.' : !n ? 'Every layer is staying on. Tick at least one to play.' : `Takes ${n === 1 ? kept ? cast[0].name : 'the layer' : `${n} layers`} off ${n === 1 ? '' : 'one at a time, front first, '}in ${long(t)}${rests ? `, including ${long(rests)} of pauses` : ''}.${kept ? ` ${kept === 1 ? due().find(l => l.stay).name + ' stays' : `${kept} layers stay`} on.` : ''}`; return; }
   if (run.ended) { $('playNote').textContent = 'Finished.'; return; }
   const i = Math.min(run.cast.length - 1, Math.max(0, run.dir > 0 ? Math.floor(run.pos) : Math.ceil(run.pos) - 1)), t = run.hold > 0 ? `Pausing on ${run.held < 0 ? base.name : run.cast[run.held].name}.` : run.fill != null ? 'Bringing everything back.' : (run.dir > 0 ? run.pos - i : i + 1 - run.pos) > share() ? `${run.cast[i].name} is ${run.dir > 0 ? 'off' : 'back'}, ${i + 1} of ${run.cast.length}.` : `${run.dir > 0 ? 'Taking off' : 'Bringing back'} ${run.cast[i].name}, ${i + 1} of ${run.cast.length}.`; if ($('playNote').textContent !== t) $('playNote').textContent = t;
 }
@@ -304,7 +310,7 @@ const mix = () => { if (!run) return; let last = ''; run.ways = new Map(run.cast
 function play() {
   if (busy || saving || opening || !layers.length) return;
   if (run && run.ended) Object.assign(run, { pos: 0, dir: 1, fill: null, ended: false, hold: 0, held: -1 });
-  if (!run) { let cast = layers.filter(l => l.on); if (!cast.length) { cast = [...layers]; for (const p of cast) p.on = true; } run = { cast, pos: 0, dir: 1, fill: null, hold: 0, held: -1 }; mix(); for (const p of layers) p.el.style.transitionDuration = '0s'; }
+  if (!run) { const cast = goes(); if (!cast.length) return; if (!layers.some(l => l.on)) for (const p of layers) p.on = true; run = { cast, pos: 0, dir: 1, fill: null, hold: 0, held: -1 }; mix(); for (const p of layers) p.el.style.transitionDuration = '0s'; }
   fx.pace(share() * $('playSecs').value); run.going = true; run.at = 0; told = ''; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); mark(); stayAwake(); playBar(); calm();
 }
 function pause() { if (!run || !run.going) return; run.going = false; cancelAnimationFrame(frame); sleepOk(); playBar(); }
@@ -397,7 +403,7 @@ const idsOf = s => [s.thumb, s.base && s.base.pic, ...(s.layers || []).map(l => 
 async function sweep(ids, but) { // remove stored pictures no other set uses
   if (!cloud || cloudState !== 'ready') return; const used = new Set(all().filter(s => s.where === 'cloud' && s.id !== but).flatMap(idsOf)); for (const id of new Set(ids)) if (!used.has(id)) { try { await cloud.files.delete(id); } catch {} for (const p of [base, ...layers]) if (p && p.asset === id) p.asset = null; }
 }
-const row = (p, pic) => ({ name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, wait: p.wait || 0, icon: p.icon || null, pic });
+const row = (p, pic) => ({ name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, wait: p.wait || 0, stay: !!p.stay, icon: p.icon || null, pic });
 const saveSet = asNew => alone(() => saveIn(asNew));
 async function saveIn(asNew) {
   if (!base || saving || busy || opening) return false; saving = true; const e0 = edits; bar(); let title = $('setName').value.trim(); const mine = !asNew && current, at = Date.now();
@@ -437,7 +443,7 @@ async function openIn(s) {
   opening = true; const lead = $('setsLead'); lead.textContent = `Opening “${s.name}”…`;
   try {
     const parts = [s.base, ...s.layers], blobs = await Promise.all(parts.map(p => getPic(s, p.pic))); await empty();
-    const build = (p, i) => element({ id: i ? 'l' + next++ : 'base', name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: i ? p.on : true, op: p.op, wait: p.wait || 0, icon: p.icon || null, blob: blobs[i], asset: s.where === 'cloud' ? p.pic : null });
+    const build = (p, i) => element({ id: i ? 'l' + next++ : 'base', name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: i ? p.on : true, op: p.op, wait: p.wait || 0, stay: !!p.stay, icon: p.icon || null, blob: blobs[i], asset: s.where === 'cloud' ? p.pic : null });
     const made = parts.map(build); for (const p of made) await keepPic(p); base = made[0]; layers = made.slice(1); current = { id: s.id, where: s.where }; dirty = false; $('setName').value = s.name; $('fade').checked = s.fade !== false; $('secs').value = s.secs || 3; if (s.way) useWay(s.way); if (s.tune) tuneTo(s.tune); usePlay(s.play); words(); go('stack'); draw(); fit(); bar(); note(''); remember();
   } catch { lead.textContent = ''; opening = false; drawShelf(); lead.textContent = `“${s.name}” could not be opened just now. Check your connection and try again.`; return; }
   opening = false; drawShelf();
