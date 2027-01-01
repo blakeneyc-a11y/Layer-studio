@@ -18,7 +18,7 @@ let locks = 0, held = null; const main = document.querySelector('main');
 async function alone(fn) { if (!locks++) { held = document.activeElement; main.inert = true; } try { return await fn(); } finally { if (!--locks) { main.inert = false; if (held && held.isConnected && document.activeElement === document.body && !document.querySelector('dialog[open]')) held.focus({ preventScroll: true }); held = null; } } }
 const plain = p => ({ id: p.id, name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: p.on, op: p.op, wait: p.wait || 0, icon: p.icon || null, asset: p.asset || null }); let timer = 0;
 let edits = 0; const touch = () => { note(''); dirty = true; edits++; bar(); remember(); };
-const flush = () => { clearTimeout(timer); if (!timer) return; timer = 0; if (!base) return; const m = { base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value, way, play: playSet(), at: Date.now() };
+const flush = () => { clearTimeout(timer); if (!timer) return; timer = 0; if (!base) return; const m = { base: plain(base), layers: layers.map(plain), next, current, dirty, title: $('setName').value, fade: $('fade').checked, secs: +$('secs').value, way, tune: { ...fx.tune }, play: playSet(), at: Date.now() };
   try { localStorage.setItem('layer-doll', JSON.stringify(m)); } catch {} store('meta', s => s.put(m, 'doll')); }; // the first is finished before the page can close, the second may not be
 const remember = () => { clearTimeout(timer); timer = setTimeout(flush, 250); };
 for (const [w, t] of [[window, 'pagehide'], [document, 'visibilitychange']]) w.addEventListener(t, () => flush()); // a phone may close the app the moment it is left
@@ -69,10 +69,10 @@ async function takeIn(files, want) {
 /* ---------- how layers come and go ----------
    A layer part-way through an effect is drawn on a canvas that sits exactly over the picture, and its own image is hidden until the effect ends. */
 const fx = window.layerFx; let way = 'fade'; const moving = new Map(); let fxFrame = 0;
-const still = p => { if (p.fx) { p.fx.c.remove(); p.fx = null; } }, union = ps => { const b = ps.map(p => p.fx && p.fx.area).filter(Boolean); if (b.length < 2) return null; const x = Math.min(...b.map(q => q.x)), y = Math.min(...b.map(q => q.y)); return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }; };
+const still = p => { if (p.fx) { p.fx.c.remove(); fx.free(p.fx); p.fx.c.width = p.fx.src.width = 0; p.fx = null; } }, union = ps => { const b = ps.map(p => p.fx && p.fx.area).filter(Boolean); if (b.length < 2) return null; const x = Math.min(...b.map(q => q.x)), y = Math.min(...b.map(q => q.y)); return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }; };
 function ready(p, key, many, add) { // false when the effect cannot be drawn just now, and a plain fade is used
   if (p.fx && p.fx.key === key && p.fx.add === !!add && p.fx.of === p.el.src && p.fx.at === `${p.x},${p.y},${p.w}`) return true; still(p); if (!p.el.complete || !p.el.naturalWidth || !base) return false;
-  const k = Math.min(cam.s * Math.min(3, devicePixelRatio || 1), (many ? 1000 : 1600) / Math.max(base.w, base.h)); if (!(k > 0)) return false;
+  const k = Math.min(cam.s * Math.min(3, devicePixelRatio || 1), (fx.sharp() ? many ? 1350 : 2600 : many ? 1000 : 1600) / Math.max(base.w, base.h)); if (!(k > 0)) return false;
   try { p.fx = fx.make({ img: p.el, x: p.x - base.x, y: p.y - base.y, w: p.w, h: p.h }, base, k, key, add); } catch { return false; } p.fx.of = p.el.src; p.fx.at = `${p.x},${p.y},${p.w}`; return true;
 }
 function look(p, shown, key, group, many, add) { // shown: 0 gone, 1 all there. add: it is on its way in, which has a drawing of its own
@@ -303,10 +303,14 @@ const bare = on => { document.body.classList.toggle('bare', on); (on ? $('bareOf
 /* ---------- controls ---------- */
 const words = () => { $('secs').setAttribute('aria-valuetext', `${$('secs').value} seconds`); $('secsOut').textContent = (+$('secs').value).toFixed(1).replace('.0', '') + ' s'; $('secsRow').hidden = !$('fade').checked; }; words();
 $('fade').onchange = $('secs').oninput = () => { words(); remember(); };
+/* how fine the marks are, and how much goes on */
+const LOOKS = [['fine', 'fxFine', .75, ['Bold', 'Medium', 'Fine', 'Finest']], ['power', 'fxPower', .6, ['Calm', 'Gentle', 'Lively', 'Dramatic']]];
+const tuneTo = t => { for (const [k, id, start, say] of LOOKS) { const v = t && typeof t[k] === 'number' ? clamp(t[k], 0, 1) : start, w = say[v < .25 ? 0 : v < .5 ? 1 : v < .85 ? 2 : 3]; fx.tune[k] = v; $(id).value = Math.round(v * 100); $(id + 'Out').textContent = w; $(id).setAttribute('aria-valuetext', w); } };
+for (const [k, id] of LOOKS) { $(id).oninput = () => { tuneTo({ ...fx.tune, [k]: $(id).value / 100 }); touch(); }; $(id).onchange = () => sample(); }
 /* choosing an effect. Picking one shows it straight away on the front layer */
-const useWay = k => { way = fx.has(k) ? k : 'fade'; for (const b of $('ways').children) b.setAttribute('aria-pressed', b.dataset.k === way); $('playWay').value = way; mix(); };
+const useWay = k => { way = fx.has(k) ? k : 'fade'; for (const b of $('ways').children) b.setAttribute('aria-pressed', b.dataset.k === way); $('playWay').value = way; $('fxTune').hidden = way === 'fade'; if (way !== 'fade' && way !== 'any') setTimeout(() => fx.warm(way), 60); mix(); };
 function sample() { if (run || busy || !base) return; const p = layers.find(l => l.on && l.op) || layers.find(l => l.op); if (!p) return; settleFx(p); const key = way, back = p.on; p.seen = back ? 1 : 0; turn([p], !back, 1.4, key, () => { if (!layers.includes(p) || p.on !== back || run) return; p.seen = back ? 0 : 1; turn([p], back, 1.4, key); }); }
-$('ways').append(...fx.LIST.map(([k, n]) => { const b = make('button', { textContent: n, onclick: () => { useWay(k); sample(); touch(); } }); b.dataset.k = k; return b; })); $('playWay').append(...fx.LIST.map(([k, n]) => make('option', { value: k, textContent: n }))); $('playWay').onchange = () => { useWay($('playWay').value); touch(); }; useWay('fade');
+$('ways').append(...fx.LIST.map(([k, n]) => { const b = make('button', { textContent: n, onclick: () => { useWay(k); sample(); touch(); } }); b.dataset.k = k; return b; })); $('playWay').append(...fx.LIST.map(([k, n]) => make('option', { value: k, textContent: n }))); $('playWay').onchange = () => { useWay($('playWay').value); touch(); }; useWay('fade'); tuneTo();
 label($('allOn'), icons.dressed(), 'Dress: turn every layer on'); label($('allOff'), icons.bare(), 'Undress: turn every layer off');
 $('allOn').onclick = () => showAll(layers, true); $('allOff').onclick = () => showAll(layers, false);
 $('baseName').oninput = () => { base.name = $('baseName').value.trim() || 'Background'; touch(); };
@@ -338,7 +342,7 @@ $('sample').onclick = async () => {
 
 /* ---------- pick up where they left off ---------- */
 (async () => { let m = await store('meta', s => s.get('doll'), 'readonly'); try { const q = JSON.parse(localStorage.getItem('layer-doll')); if (q && (!m || q.at > (m.at || 0))) m = q; } catch {} if (!m && !base && !busy && !location.hash) go('lift', true); if (!m || base || busy) return; busy = 1;
-  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; const came = await Promise.all(m.layers.map(load)), lost = came.filter(x => !x).length; layers = came.filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); if (!lost) store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = lost ? null : m.current || null; dirty = !!m.dirty || !!lost; if (lost) setTimeout(() => note(`${lost} ${lost === 1 ? 'layer' : 'layers'} could not be read. Close the app and open it again before changing anything.`), 0); $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; useWay(m.way); usePlay(m.play); words(); draw(); fit(); } busy = 0; bar(); if (!$('lift').hidden) window.layerLift?.refresh(); })();
+  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; const came = await Promise.all(m.layers.map(load)), lost = came.filter(x => !x).length; layers = came.filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); if (!lost) store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = lost ? null : m.current || null; dirty = !!m.dirty || !!lost; if (lost) setTimeout(() => note(`${lost} ${lost === 1 ? 'layer' : 'layers'} could not be read. Close the app and open it again before changing anything.`), 0); $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; useWay(m.way); tuneTo(m.tune); usePlay(m.play); words(); draw(); fit(); } busy = 0; bar(); if (!$('lift').hidden) window.layerLift?.refresh(); })();
 
 /* ---------- saved sets ----------
    A set is a base, its layers and their names, order, strength and on/off state. Signed in to Claude, sets live in this
@@ -377,7 +381,7 @@ async function saveIn(asNew) {
   if (!base || saving || busy || opening) return false; saving = true; const e0 = edits; bar(); let title = $('setName').value.trim(); const mine = !asNew && current, at = Date.now();
   if (cloudState === 'wait') { setNote('Connecting to your saved sets…'); await Promise.race([linking, wait(10000)]); }
   if (!title) { let n = all().length + 1; while (all().some(s => s.name === 'Set ' + n)) n++; title = 'Set ' + n; $('setName').value = title; } else if (asNew && all().some(s => s.name === title)) { title += ' copy'; $('setName').value = title; }
-  const parts = [base, ...layers], stack = [...layers], b = base, look = { name: title, at, fade: $('fade').checked, secs: +$('secs').value, way, play: playSet() }; let ok = false;
+  const parts = [base, ...layers], stack = [...layers], b = base, look = { name: title, at, fade: $('fade').checked, secs: +$('secs').value, way, tune: { ...fx.tune }, play: playSet() }; let ok = false;
   try {
     const thumb = await picture(480);
     if (cloud && !(mine && mine.where === 'local')) {
@@ -412,7 +416,7 @@ async function openIn(s) {
   try {
     const parts = [s.base, ...s.layers], blobs = await Promise.all(parts.map(p => getPic(s, p.pic))); await empty();
     const build = (p, i) => element({ id: i ? 'l' + next++ : 'base', name: p.name, x: p.x, y: p.y, w: p.w, h: p.h, on: i ? p.on : true, op: p.op, wait: p.wait || 0, icon: p.icon || null, blob: blobs[i], asset: s.where === 'cloud' ? p.pic : null });
-    const made = parts.map(build); for (const p of made) await keepPic(p); base = made[0]; layers = made.slice(1); current = { id: s.id, where: s.where }; dirty = false; $('setName').value = s.name; $('fade').checked = s.fade !== false; $('secs').value = s.secs || 3; if (s.way) useWay(s.way); usePlay(s.play); words(); go('stack'); draw(); fit(); bar(); note(''); remember();
+    const made = parts.map(build); for (const p of made) await keepPic(p); base = made[0]; layers = made.slice(1); current = { id: s.id, where: s.where }; dirty = false; $('setName').value = s.name; $('fade').checked = s.fade !== false; $('secs').value = s.secs || 3; if (s.way) useWay(s.way); if (s.tune) tuneTo(s.tune); usePlay(s.play); words(); go('stack'); draw(); fit(); bar(); note(''); remember();
   } catch { lead.textContent = ''; opening = false; drawShelf(); lead.textContent = `“${s.name}” could not be opened just now. Check your connection and try again.`; return; }
   opening = false; drawShelf();
 }
