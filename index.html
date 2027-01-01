@@ -248,7 +248,7 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
 .alignSide{display:grid;gap:12px}.alignSide .seg{margin-top:6px}.alignSize{display:grid;grid-template-columns:1fr 54px 54px;gap:6px;align-items:center}.alignSize button{padding:0;min-height:44px;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}#align .go button{flex:1}#align-note{min-height:1.4em;margin:0;text-align:center;font-variant-numeric:tabular-nums}
 #align-looks{grid-auto-columns:auto}
 @media(max-height:520px) and (min-width:560px){.pad{grid-template:repeat(3,42px)/repeat(3,42px)}.alignRow{gap:12px}.alignSize{grid-template-columns:1fr 44px 44px}#align-note{font-size:13px}}
-#fxTune{display:grid;grid-template-columns:1fr 1fr;gap:16px}#fxTune[hidden]{display:none}
+#fxTune{display:grid;grid-template-columns:1fr 1fr;gap:16px}#fxTune[hidden]{display:none}#fxFromRow{margin:4px 0 14px}#fxFrom{display:grid;grid-template-columns:1fr 1fr;margin-top:8px;border-radius:12px;background:var(--tray);padding:3px;gap:2px}#fxFrom button{border:0;background:none;white-space:nowrap;border-radius:9px;min-height:40px;padding:8px 4px;font-size:15px;color:var(--soft)}#fxFrom [aria-pressed=true]{background:var(--lift);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 </style></head><body>
 <main>
 <header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Photos</button><button role="tab" id="tab-stack" aria-controls="stack">Layers</button><button role="tab" id="tab-sets" aria-controls="sets">Saved</button></div></header>
@@ -331,6 +331,7 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
       <h3 id="waysTitle">Effect</h3><div id="ways" role="group" aria-labelledby="waysTitle"></div><p class="small soft">Used when you tap a layer and when you press Play. Pick one to see it.</p>
       <label class="sw"><input type="checkbox" id="fade" checked><span>Animate when I tap a switch</span></label>
       <div id="fxTune" class="two" hidden><label class="rng"><span class="small">Detail <output id="fxFineOut"></output></span><input type="range" id="fxFine" aria-label="Detail" min="0" max="100" step="5"></label><label class="rng"><span class="small">Drama <output id="fxPowerOut"></output></span><input type="range" id="fxPower" aria-label="Drama" min="0" max="100" step="5"></label></div>
+      <div id="fxFromRow" hidden><span class="small" id="fxFromName">Starts</span><div class="seg" id="fxFrom" role="group" aria-labelledby="fxFromName"><button data-m="all" aria-pressed="true">All over</button><button data-m="top" aria-pressed="false">From the top</button></div></div>
       <label class="rng" id="secsRow"><span class="small">Effect lasts <output id="secsOut"></output></span><input type="range" id="secs" aria-label="Effect lasts" min="0.5" max="30" step="0.5" value="3"></label>
       <button id="alignAll" class="wide" hidden>Align layers</button>
       <button id="combine" class="wide" hidden>Combine bits of layers</button>

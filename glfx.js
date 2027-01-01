@@ -3,7 +3,7 @@
 window.layerGl = (() => {
   const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D src, tau, cdf; uniform vec2 res; uniform vec4 S, B, G, K; uniform float h, add, seed, U, fine, pw, secs, rs, count;
+uniform sampler2D src, tau, cdf; uniform vec2 res; uniform vec4 S, B, G, K; uniform float h, tops, add, seed, U, fine, pw, secs, rs, count;
 #define PI 3.14159265
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
@@ -22,11 +22,12 @@ vec3 fire(float x) { return vec3(1., .22, .03) * smoothstep(0., .45, x) + vec3(0
 
   /* which parts go first. Evened out afterwards, so equal time always clears equal area */
   const CLOUD = (size, n) => `clamp((fbm(p / (${size} * U) + seed * 7.3, ${n}) - .5) * 1.75 + .5, 0., 1.)`, MID = '1. - min(1., length(b - .5) * 1.5)';
+  const TOP = 'if (tops > .5) return mix(n, add < .5 ? b.y : 1. - b.y, .8);'; // or a ragged edge that works its way down
   const FIELDS = {
-    dissolve: `return mix(${CLOUD('44.', 5)}, ${MID}, add * .55);`,
-    burn: `float n = ${CLOUD('58.', 7)}; return add < .5 ? mix(n, 1. - b.y, .3) : mix(n, b.y, .5);`,
-    smoke: `float n = ${CLOUD('64.', 5)}; return add < .5 ? mix(n, 1. - b.y, .42) : mix(n, b.y, .45);`,
-    dust: `float n = mix(${CLOUD('30.', 5)}, hash(floor(p / grain())), .22); return add < .5 ? mix(n, 1. - b.x * .8 - b.y * .2, .6) : mix(n, b.y, .58);`
+    dissolve: `float n = ${CLOUD('44.', 5)}; ${TOP} return mix(n, ${MID}, add * .55);`,
+    burn: `float n = ${CLOUD('58.', 7)}; ${TOP} return add < .5 ? mix(n, 1. - b.y, .3) : mix(n, b.y, .5);`,
+    smoke: `float n = ${CLOUD('64.', 5)}; ${TOP} return add < .5 ? mix(n, 1. - b.y, .42) : mix(n, b.y, .45);`,
+    dust: `float n = mix(${CLOUD('30.', 5)}, hash(floor(p / grain())), .22); ${TOP} return add < .5 ? mix(n, 1. - b.x * .8 - b.y * .2, .6) : mix(n, b.y, .58);`
   };
 
   /* drawings worked out for every pixel. Each returns the colour at P */
@@ -130,21 +131,21 @@ void main() { home = at; ed = edge; ra = rn; fromHit = at - K.xy; vec2 dv = mid 
   const FLD = k => HEAD + PACK + `out vec4 z; uniform vec4 V; float field(vec2 p, vec2 b) { ${FIELDS[k]} }\nvoid main() { vec2 b = gl_FragCoord.xy / V.xy, p = B.xy + b * B.zw; float f = clamp(field(p, b), 0., 1.); if (V.z > .5) { float i = f * 255., n = floor(i); f = mix(texelFetch(cdf, ivec2(int(n), 0), 0).r, texelFetch(cdf, ivec2(min(255, int(n) + 1), 0), 0).r, i - n); z = pack(f); } else { z = pack(f); z.a = T(p).a > .1 ? 1. : 0.; } }`;
 
   /* the machinery */
-  let gl = null, canvas = null, dead = 0, progs = new Map(), none = null, scale = 1, hold = false, beat = 0, slow = 0, seen = 0; const NAMES = ['src', 'tau', 'cdf', 'res', 'S', 'B', 'G', 'K', 'V', 'h', 'add', 'seed', 'U', 'fine', 'pw', 'secs', 'rs', 'count'];
+  let gl = null, canvas = null, dead = 0, progs = new Map(), none = null, scale = 1, hold = false, beat = 0, slow = 0, seen = 0; const NAMES = ['src', 'tau', 'cdf', 'res', 'S', 'B', 'G', 'K', 'V', 'h', 'tops', 'add', 'seed', 'U', 'fine', 'pw', 'secs', 'rs', 'count'];
   const MARGIN = { xray: [.1, .04, .1, .04], smoke: [.5, .75, .5, .3], dust: [.7, .5, 1.2, .3], burn: [.2, .6, .2, .1], melt: [.03, 0, .03, 9], glitch: [1.2, 0, 1.2, 0], fall: [.5, 9, .5, 9], peel: [9, 9, .1, .2], knit: [.05, .05, .05, .05], spot: [.06, .04, .06, .04], pixels: [.9, .9, .9, .9], shatter: [1.2, 1.2, 1.2, 9] };
   function start() {
     if (gl) return gl; if (dead > 2 || typeof WebGL2RenderingContext === 'undefined') return null; canvas = document.createElement('canvas'); canvas.width = canvas.height = 4; gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }); if (!gl) { dead = 9; return null; }
-    const mine = gl; canvas.addEventListener('webglcontextlost', () => { if (gl === mine) { gl = null; dead++; progs = new Map(); none = null; } }); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); none = gl.createVertexArray(); gl.bindVertexArray(none); return gl;
+    const mine = gl; canvas.addEventListener('webglcontextlost', () => { if (gl === mine) { gl = null; dead++; progs = new Map(); none = null; dispatchEvent(new Event('layer-lost')); } }); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); none = gl.createVertexArray(); gl.bindVertexArray(none); return gl;
   }
   function prog(name, v, f) { if (progs.has(name)) return progs.get(name); const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getShaderInfoLog(o)}`); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`); const u = {}; for (const n of NAMES) u[n] = gl.getUniformLocation(p, n); const r = { p, u }; progs.set(name, r); return r; }
   const KEYS = new Set([...Object.keys(PIXEL), 'pixels', 'shatter']);
   function parts(key) { const out = []; if (PIXEL[key]) out.push(['pix', prog('pix-' + key, QUAD, PIX(key))]); if (SPOTS[key]) out.push(['spot', prog('spot-' + key, SPOT_V(key), SPOT_F)]); if (key === 'pixels') out.push(['tile', prog('tile', TILE_V, TILE_F)]); if (key === 'shatter') out.push(['glass', prog('glass', GLASS_V, GLASS_F)]); return out; }
-  const tex = (min, mag) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [['MIN_FILTER', min], ['MAG_FILTER', mag], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v); return t; };
+  const tex = (min, mag) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t); /* a spare slot, so nothing ever reads the picture it is writing */ for (const [k, v] of [['MIN_FILTER', min], ['MAG_FILTER', mag], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v); return t; };
   function uniforms(o, f, more = {}) {
     const u = o.u, b = f.box, g = more.g || b; gl.useProgram(o.p); [['src', f.gl.src], ['tau', f.gl.tau], ['cdf', f.gl.cdf]].forEach(([n, t], i) => { if (u[n] && t) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u[n], i); } });
-    gl.uniform2f(u.res, f.c.width, f.c.height); gl.uniform4f(u.S, f.X, f.Y, f.gl.w, f.gl.h); gl.uniform4f(u.B, b.x, b.y, b.w, b.h); gl.uniform4f(u.G, g.x, g.y, g.w, g.h); gl.uniform4f(u.K, ...(more.k || [0, 0, 0, 0])); gl.uniform1f(u.h, more.h || 0); gl.uniform1f(u.add, f.add ? 1 : 0); gl.uniform1f(u.seed, f.seed % 97); gl.uniform1f(u.U, f.c.height / 800); gl.uniform1f(u.fine, f.fine); gl.uniform1f(u.pw, f.power); gl.uniform1f(u.secs, (more.h || 0) * f.lasts); gl.uniform1f(u.rs, more.rs || 1); }
+    gl.uniform2f(u.res, f.W, f.H); gl.uniform4f(u.S, f.X, f.Y, f.gl.w, f.gl.h); gl.uniform4f(u.B, b.x, b.y, b.w, b.h); gl.uniform4f(u.G, g.x, g.y, g.w, g.h); gl.uniform4f(u.K, ...(more.k || [0, 0, 0, 0])); gl.uniform1f(u.h, more.h || 0); gl.uniform1f(u.add, f.add ? 1 : 0); gl.uniform1f(u.tops, f.top ? 1 : 0); gl.uniform1f(u.seed, f.seed % 97); gl.uniform1f(u.U, f.H / 800); gl.uniform1f(u.fine, f.fine); gl.uniform1f(u.pw, f.power); gl.uniform1f(u.secs, (f.clock ?? more.h ?? 0) * f.lasts); gl.uniform1f(u.rs, more.rs || 1); }
   function ready(f, tune) { // upload the layer, and work out when each spot goes
-    if (!KEYS.has(f.key) || !start() || gl.isContextLost()) return false; f.fine = tune.fine; f.power = tune.power; f.lasts = tune.lasts; f.box = { x: Math.floor(f.box.x), y: Math.floor(f.box.y), w: Math.max(2, Math.ceil(f.box.w)), h: Math.max(2, Math.ceil(f.box.h)) }; if (Math.max(f.src.width, f.src.height, f.c.width, f.c.height) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return false; parts(f.key); f.gl = { on: gl, w: f.src.width, h: f.src.height };
+    if (!KEYS.has(f.key) || !start() || gl.isContextLost()) return false; f.fine = tune.fine; f.power = tune.power; f.lasts = tune.lasts; f.box = { x: Math.floor(f.box.x), y: Math.floor(f.box.y), w: Math.max(2, Math.ceil(f.box.w)), h: Math.max(2, Math.ceil(f.box.h)) }; if (Math.max(f.src.width, f.src.height, f.W, f.H) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return false; parts(f.key); f.gl = { on: gl, w: f.src.width, h: f.src.height };
     f.gl.src = tex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, f.src); gl.generateMipmap(gl.TEXTURE_2D);
     if (FIELDS[f.key]) {
       const o = prog('fld-' + f.key, QUAD, FLD(f.key)), fb = gl.createFramebuffer(), pass = (w, h, even) => { const t = tex(gl.NEAREST, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); uniforms(o, f); gl.uniform4f(o.u.V, w, h, even ? 1 : 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.BLEND); return t; };
@@ -159,13 +160,21 @@ void main() { home = at; ed = edge; ra = rn; fromHit = at - K.xy; vec2 dv = mid 
     let n = 0; for (let r = 0; r < rings; r++) for (let i = 0; i < rays; i++) { const p = r ? [at(r, i), at(r + 1, i), at(r + 1, i + 1), at(r, i + 1)] : [[hx, hy], at(1, i), at(1, i + 1)]; if (p.every(q => q[0] < b.x) || p.every(q => q[0] > b.x + b.w) || p.every(q => q[1] < b.y) || p.every(q => q[1] > b.y + b.h)) continue; if (r > 1 && rnd(n * 5.3 + 4) > .55) { put([p[0], p[1], p[2]], n++); put([p[0], p[2], p[3]], n++); } else put(p, n++); }
     const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); [[2, 0], [2, 2], [3, 4], [2, 7]].forEach(([s, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, s, gl.FLOAT, false, 36, o * 4); }); gl.bindVertexArray(none); f.gl.glass = { vao, buf, n: data.length / 9 }; f.k4 = [hx, hy, far, far * 1.15];
   }
-  function paint(f, h, g, now, k) { // draw it, then lay it on the layer's own canvas
-    if (!gl || f.gl.on !== gl || gl.isContextLost()) throw new Error('graphics chip was taken away'); pulse(now); const rs = scale, W = Math.ceil(f.c.width * rs), H = Math.ceil(f.c.height * rs), b = g || f.box, m = MARGIN[f.key] || [.02, .02, .02, .02], M = Math.max(b.w, b.h), x0 = Math.max(0, Math.floor((b.x - M * m[0]) * rs)), y0 = Math.max(0, Math.floor((b.y - M * m[1]) * rs)), x1 = Math.min(W, Math.ceil((b.x + b.w + M * m[2]) * rs)), y1 = Math.min(H, Math.ceil((b.y + b.h + M * m[3]) * rs)), w = x1 - x0, t = y1 - y0; if (w < 1 || t < 1) return;
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, H - y1, w, t); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindVertexArray(none);
-    for (const [kind, o] of parts(f.key)) { uniforms(o, f, { h, g, k: k || f.k4, rs }); if (kind === 'pix') gl.drawArrays(gl.TRIANGLES, 0, 3); else if (kind === 'spot') gl.drawArrays(gl.POINTS, 0, Math.round(SPOTS[f.key][0](f.fine, f.power) * (scale < .6 ? .6 : 1))); else if (kind === 'tile') { const cols = Math.floor(13 + 25 * f.fine), rows = Math.ceil(f.box.h / (f.box.w / cols)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cols * rows); } else { gl.bindVertexArray(f.gl.glass.vao); gl.drawArrays(gl.TRIANGLES, 0, f.gl.glass.n); gl.bindVertexArray(none); } }
-    f.x.imageSmoothingQuality = 'medium'; f.x.drawImage(canvas, x0, y0, w, t, x0 / rs, y0 / rs, w / rs, t / rs);
+  const same = f => gl && f.gl && f.gl.on === gl && !gl.isContextLost();
+  function one(f, h, g, k, clear) { // one layer on the shared canvas, touching only the part it can reach
+    const rs = scale, W = canvas.width, H = canvas.height, b = g || f.box, m = MARGIN[f.key] || [.02, .02, .02, .02], M = Math.max(b.w, b.h), x0 = Math.max(0, Math.floor((b.x - M * m[0]) * rs)), y0 = Math.max(0, Math.floor((b.y - M * m[1]) * rs)), x1 = Math.min(W, Math.ceil((b.x + b.w + M * m[2]) * rs)), y1 = Math.min(H, Math.ceil((b.y + b.h + M * m[3]) * rs)), w = x1 - x0, t = y1 - y0; if (w < 1 || t < 1) return null;
+    gl.viewport(0, 0, W, H); gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, H - y1, w, t); if (clear) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } if (h >= 1) return [x0, y0, w, t]; gl.bindVertexArray(none);
+    for (const [kind, o] of parts(f.key)) { if (kind === 'spot' && (h <= 0 || h >= 1)) continue; uniforms(o, f, { h, g, k: k || f.k4, rs }); if (kind === 'pix') gl.drawArrays(gl.TRIANGLES, 0, 3); else if (kind === 'spot') gl.drawArrays(gl.POINTS, 0, Math.round(SPOTS[f.key][0](f.fine, f.power) * (scale < .6 ? .6 : 1))); else if (kind === 'tile') { const cols = Math.floor(13 + 25 * f.fine), rows = Math.ceil(f.box.h / (f.box.w / cols)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cols * rows); } else { gl.bindVertexArray(f.gl.glass.vao); gl.drawArrays(gl.TRIANGLES, 0, f.gl.glass.n); gl.bindVertexArray(none); } }
+    return [x0, y0, w, t];
+  }
+  function size(f) { const W = Math.ceil(f.W * scale), H = Math.ceil(f.H * scale); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+  function frame(list, now) { // the usual way: every moving layer, back to front, straight on the one canvas that is shown, so nothing is copied
+    if (!list.every(o => same(o.f))) throw new Error('graphics chip was taken away'); pulse(now); size(list[0].f); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); for (const o of list) one(o.f, o.h, o.g, o.k, false); return canvas;
+  }
+  function paint(f, h, g, now, k) { // when something still has to sit between the moving layers: draw one, then copy it to the layer's own canvas
+    if (!same(f)) throw new Error('graphics chip was taken away'); pulse(now); size(f); const r = one(f, h, g, k, true); if (!r) return; const [x, y, w, t] = r, rs = scale; f.x.imageSmoothingQuality = 'medium'; f.x.drawImage(canvas, x, y, w, t, x / rs, y / rs, w / rs, t / rs);
   }
   function pulse(now) { const d = now - beat; if (d < 4) return; beat = now; if (hold || d > 250) { slow = seen = 0; return; } slow += d; if (++seen >= 14) { if (slow / seen > 27 && scale > .5) scale -= .25; slow = seen = 0; } } // a phone that cannot keep up draws a little smaller rather than stuttering
   function free(f) { if (!f.gl) return; const g = f.gl; f.gl = null; if (g.on !== gl || !gl) return; for (const t of [g.src, g.tau, g.cdf]) if (t) gl.deleteTexture(t); if (g.glass) { gl.deleteVertexArray(g.glass.vao); gl.deleteBuffer(g.glass.buf); } }
-  return { ready, paint, free, warm(k) { try { if (KEYS.has(k) && start()) { parts(k); if (FIELDS[k]) prog('fld-' + k, QUAD, FLD(k)); } } catch {} }, ok: () => !!start(), get scale() { return scale; }, full(v) { hold = v; if (v) scale = 1; }, keys: KEYS };
+  return { ready, paint, frame, free, rest() { if (canvas) { canvas.remove(); canvas.width = canvas.height = 4; } }, warm(k) { try { if (KEYS.has(k) && start()) { parts(k); if (FIELDS[k]) prog('fld-' + k, QUAD, FLD(k)); } } catch {} }, ok: () => !!start(), get scale() { return scale; }, full(v) { hold = v; if (v) scale = 1; }, keys: KEYS };
 })();

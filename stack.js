@@ -69,23 +69,36 @@ async function takeIn(files, want) {
 /* ---------- how layers come and go ----------
    A layer part-way through an effect is drawn on a canvas that sits exactly over the picture, and its own image is hidden until the effect ends. */
 const fx = window.layerFx; let way = 'fade'; const moving = new Map(); let fxFrame = 0;
-const still = p => { if (p.fx) { p.fx.c.remove(); fx.free(p.fx); p.fx.c.width = p.fx.src.width = 0; p.fx = null; } }, union = ps => { const b = ps.map(p => p.fx && p.fx.area).filter(Boolean); if (b.length < 2) return null; const x = Math.min(...b.map(q => q.x)), y = Math.min(...b.map(q => q.y)); return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }; };
+// Layers on the graphics chip share one canvas. live: what it is showing. Changes made together are drawn once, at the end.
+const live = new Map(); let batch = 0, lean = 1; const together = fn => { batch++; try { fn(); } finally { if (!--batch) present(); } };
+const pin = (c, z, op) => { if (c.parentNode !== doll) { c.style.cssText = `position:absolute;pointer-events:none;left:${base.x}px;top:${base.y}px;width:${base.w}px;height:${base.h}px`; doll.append(c); } c.style.opacity = op; c.style.zIndex = z; };
+function present() {
+  if (batch) return; if (!live.size) { window.layerGl?.rest(); return; }
+  const z = p => +p.el.style.zIndex, all = [...live.keys()].sort((a, b) => z(a) - z(b)), lo = z(all[0]), hi = z(all[all.length - 1]), now = performance.now(), one = all[0].fx, go = p => [p.fx, live.get(p).h, live.get(p).group];
+  try {
+    if (all.every(p => p.op === 1 && p.fx.W === one.W && p.fx.H === one.H) && layers.every(q => live.has(q) || z(q) < lo || z(q) > hi || (!q.fx && +q.el.style.opacity === 0))) { pin(layerGl.frame(all.map(p => fx.plan(...go(p))), now), hi, 1); for (const p of all) if (p.fx.key === 'knit') pin(p.fx.c, hi, 1); else p.fx.c.remove(); }
+    else { window.layerGl.rest(); for (const p of all) { pin(p.fx.c, z(p), p.op); fx.paint(...go(p), now); } }
+  } catch (e) { console.error(e); const was = all.map(p => [p, live.get(p)]); batch++; for (const [p, o] of was) { still(p); p.el.style.opacity = p.op * (1 - o.h); } batch--; window.layerGl?.rest(); } // never leave a layer stuck: fade instead
+}
+addEventListener('layer-lost', () => { if (live.size) requestAnimationFrame(present); }); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live.size) requestAnimationFrame(present); });
+const still = p => { if (live.delete(p)) present(); if (p.fx) { p.fx.c.remove(); fx.free(p.fx); p.fx.c.width = p.fx.src.width = 0; p.fx = null; } }, union = ps => { const b = ps.map(p => p.fx && p.fx.area).filter(Boolean); if (b.length < 2) return null; const x = Math.min(...b.map(q => q.x)), y = Math.min(...b.map(q => q.y)); return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }; };
 function ready(p, key, many, add) { // false when the effect cannot be drawn just now, and a plain fade is used
   if (p.fx && p.fx.key === key && p.fx.add === !!add && p.fx.of === p.el.src && p.fx.at === `${p.x},${p.y},${p.w}`) return true; still(p); if (!p.el.complete || !p.el.naturalWidth || !base) return false;
-  const k = Math.min(cam.s * Math.min(3, devicePixelRatio || 1), (fx.sharp() ? many ? 1350 : 2600 : many ? 1000 : 1600) / Math.max(base.w, base.h)); if (!(k > 0)) return false;
+  const k = Math.min(cam.s * Math.min(3, devicePixelRatio || 1), (fx.sharp() ? many ? 1350 : 2600 : many ? 1000 : 1600) / Math.max(base.w, base.h)) * lean; if (!(k > 0)) return false;
   try { p.fx = fx.make({ img: p.el, x: p.x - base.x, y: p.y - base.y, w: p.w, h: p.h }, base, k, key, add); } catch { return false; } p.fx.of = p.el.src; p.fx.at = `${p.x},${p.y},${p.w}`; return true;
 }
 function look(p, shown, key, group, many, add) { // shown: 0 gone, 1 all there. add: it is on its way in, which has a drawing of its own
   const s = p.el.style; if (key === 'fade' || shown <= 0 || shown >= 1 || !ready(p, key, many, add)) { still(p); s.transitionDuration = '0s'; s.opacity = p.op * shown; return; }
-  const c = p.fx.c; if (c.parentNode !== doll) { c.style.cssText = `position:absolute;pointer-events:none;left:${base.x}px;top:${base.y}px;width:${base.w}px;height:${base.h}px;z-index:${s.zIndex}`; doll.append(c); } c.style.opacity = p.op; c.style.zIndex = s.zIndex; s.transitionDuration = '0s'; s.opacity = 0; try { fx.paint(p.fx, 1 - shown, group, performance.now()); } catch (e) { console.error(e); still(p); s.opacity = p.op * shown; } // never leave a layer stuck: fade instead
+  s.transitionDuration = '0s'; s.opacity = 0; if (p.fx.gl) { live.set(p, { h: 1 - shown, group }); return present(); }
+  pin(p.fx.c, s.zIndex, p.op); try { fx.paint(p.fx, 1 - shown, group, performance.now()); } catch (e) { console.error(e); still(p); s.opacity = p.op * shown; }
 }
 function settleFx(p) { const m = moving.get(p); if (!m) return; moving.delete(p); look(p, m.to, 'fade'); }
-function roll(now) {
-  fxFrame = 0; const fresh = [...moving].filter(([, m]) => !m.t0); // get every new one ready before the clock starts, so nothing skips
+function roll(now) { fxFrame = 0; together(() => step(now)); if (moving.size && !fxFrame) fxFrame = requestAnimationFrame(roll); }
+function step(now) {
+  const fresh = [...moving].filter(([, m]) => !m.t0); // get every new one ready before the clock starts, so nothing skips
   if (fresh.length) { for (const [p, m] of fresh) if (m.key !== 'fade') ready(p, m.key, m.pals > 3, m.add); for (const [, m] of fresh) if (m.pals > 1 && !m.group && m.key !== 'fade') m.group = union([...moving].filter(([, q]) => q.pack === m.pack).map(q => q[0])); const t = performance.now(); for (const [, m] of fresh) m.t0 = t; }
   for (const [p, m] of [...moving]) { const u = clamp((now - m.t0) / m.ms, 0, 1); m.v = m.from + (m.to - m.from) * u; // a steady pace: 10 seconds means the same speed all the way through
     if (u >= 1) { moving.delete(p); look(p, m.to, 'fade'); m.done?.(); } else look(p, m.v, m.key, m.group, m.pals > 3, m.add); }
-  if (moving.size && !fxFrame) fxFrame = requestAnimationFrame(roll);
 }
 function turn(ps, on, secs, key, done) { // animate these layers together
   fx.pace(secs); const pack = {}, go = ps.filter(p => { const m = moving.get(p), v = m ? m.v ?? m.from : p.seen ?? (on ? 0 : 1); return m || v !== (on ? 1 : 0); }); key = fx.pick(key);
@@ -230,7 +243,7 @@ stage.addEventListener('wheel', e => { if (!base || !(e.ctrlKey || e.metaKey || 
 stage.addEventListener('dblclick', e => { if (!e.target.closest('button')) cam.s > cam.fit * 1.01 ? fit() : zoom(2.5, ...at(e)); });
 $('zfit').onclick = () => { if (!base) return; if (cam.s > cam.fit * 1.01) return fit(); const r = stage.getBoundingClientRect(); zoom(cover() / cam.s, r.width / 2, r.height / 2); };
 const themes = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.content]); // the strip behind the clock goes black with the rest
-const full = on => { for (const [m, c] of themes) m.content = on ? '#000000' : c; if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); document.body.classList.remove('bare'); document.body.classList.toggle('full', on); document.body.style.overflow = on ? 'hidden' : ''; document.querySelector('header').inert = document.querySelector('#stack .side').inert = on; $('full').setAttribute('aria-pressed', on); $('full').textContent = on ? 'Close' : 'Full screen'; fit(); }; $('full').onclick = () => { const on = !document.body.classList.contains('full'); full(on); if (on && !matchMedia('(display-mode:standalone)').matches) document.documentElement.requestFullscreen?.().catch(() => {}); }; // in a browser tab, hide the browser's own bars too where it allows that
+const full = on => { for (const [m, c] of themes) m.content = on ? '#000000' : c; if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); document.body.classList.remove('bare'); document.body.classList.toggle('full', on); document.body.style.overflow = on ? 'hidden' : ''; document.querySelector('header').inert = document.querySelector('#stack .side').inert = on; $('full').setAttribute('aria-pressed', on); $('full').textContent = on ? 'Close' : 'Full screen'; fit(); if (run && run.going) mark(); }; $('full').onclick = () => { const on = !document.body.classList.contains('full'); full(on); if (on && !matchMedia('(display-mode:standalone)').matches) document.documentElement.requestFullscreen?.().catch(() => {}); }; // in a browser tab, hide the browser's own bars too where it allows that
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('full')) full(false); });
 const ro = new ResizeObserver(fit); ro.observe(stage);
 
@@ -244,7 +257,8 @@ const setMode = m => { for (const b of $('playMode').children) b.setAttribute('a
 const usePlay = q => { $('playSecs').value = q && q.secs || 10; quick = q && q.quick > 0 ? +q.quick : null; pace(); setMode(q && ['once', 'loop', 'back'].includes(q.mode) ? q.mode : 'once'); };
 const level = p => { const i = run ? run.cast.indexOf(p) : -1; if (i < 0) return p.on ? p.op : 0; const f = share(), part = v => clamp(v / f, 0, 1); return p.op * (run.fill != null ? part(run.fill) : run.dir > 0 ? 1 - part(run.pos - i) : part(i + 1 - run.pos)); };
 function pace() { const t = +$('playSecs').value, r = $('playQuick'), all = quick == null || quick >= t, words = all ? 'the whole time' : `${quick} s, then waits ${+(t - quick).toFixed(1)} s`; r.max = t; r.value = all ? t : quick; $('playQuickOut').textContent = words; r.setAttribute('aria-valuetext', words); }
-function lights() {
+const lights = () => together(light);
+function light() {
   for (const p of [...moving.keys()]) settleFx(p); const back = run && run.fill != null && way !== 'fade', many = run && run.cast.length > 3; if (back) { for (const p of run.cast) ready(p, run.all, many, true); if (!run.box) run.box = union(run.cast); } else if (run) run.box = null;
   for (const p of layers) { const v = level(p), on = v > 0; look(p, p.op ? v / p.op : 0, !run || way === 'fade' ? 'fade' : back ? run.all : run.ways.get(p) || 'fade', back ? run.box : null, back && many, back || (run && run.dir < 0)); if (p.box && p.box.checked !== on) p.box.checked = on; if (p.chip && p.chip.getAttribute('aria-pressed') !== String(on)) p.chip.setAttribute('aria-pressed', on); } }
 // A pause belongs to a layer: it holds there, fully showing, before it fades out, and again once it has come back.
@@ -274,17 +288,24 @@ function tick(now) {
     else if (s.dir < 0 && s.pos <= 0) { s.pos = 0; if (m === 'once') { halt(); return; } here(0); s.dir = 1; } }
   lights(); tell(); frame = requestAnimationFrame(tick);
 }
-let told = ''; function tell() { const s = run, part = s.dir > 0 ? s.pos % 1 : Math.ceil(s.pos) - s.pos, k = [s.dir > 0 ? Math.floor(s.pos) : Math.ceil(s.pos), s.dir, s.fill != null, s.hold > 0, part > share(), s.held, lit()].join(); if (k !== told) { told = k; playBar(); } }
+let told = ''; function tell() { const s = run, part = s.dir > 0 ? s.pos % 1 : Math.ceil(s.pos) - s.pos, k = [s.dir > 0 ? Math.floor(s.pos) : Math.ceil(s.pos), s.dir, s.fill != null, s.hold > 0, part > share(), s.held, lit()].join(); if (k !== told) { told = k; playBar(); mark(); } }
 function finish() { run.going = false; run.ended = true; lights(); playBar(); sleepOk(); } // the layers' own on/off settings are untouched, so saving now still saves them on
 function settle() { if (run && run.ended) { for (const p of run.cast) p.on = false; run = null; } } // switching one by hand accepts that the rest are off
-const sleepOk = () => { try { awake?.release(); } catch {} awake = null; calm(); };
+const MARK = 'layer-playing', LEAN = 'layer-lean', kept = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, keepIt = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch {} };
+const mark = () => keepIt(MARK, run && run.going && document.visibilityState === 'visible' ? { full: document.body.classList.contains('full'), at: Date.now() } : null); // only still there next time if the page was cut off while playing
+addEventListener('pagehide', () => keepIt(MARK, null)); document.addEventListener('visibilitychange', mark);
+function carryOn() { // a little smaller each time it happens, for a day
+  const m = kept(MARK), l = kept(LEAN), fresh = l && Date.now() - l.at < 864e5; let n = fresh ? l.n : 0; keepIt(MARK, null); const cut = m && Date.now() - m.at < 36e5; if (cut) { n = Math.min(3, n + 1); keepIt(LEAN, { n, at: Date.now() }); } lean = [1, .75, .6, .5][n] || 1;
+  if (!cut || !layers.length || $('stack').hidden) return; if (fresh && Date.now() - l.at < 40000) return note('The phone keeps restarting the app, probably to free up memory, so Play has been stopped. Closing other apps may help.'); if (m.full) full(true); note('The phone restarted the app, probably to free up memory, so effects are now drawn a little smaller.'); play();
+}
+const sleepOk = () => { mark(); try { awake?.release(); } catch {} awake = null; calm(); };
 async function stayAwake() { try { const w = await navigator.wakeLock?.request('screen'); if (run && run.going) awake = w; else w?.release(); } catch {} }
 const mix = () => { if (!run) return; let last = ''; run.ways = new Map(run.cast.map(p => { let k = fx.pick(way); for (let i = 0; i < 9 && way === 'any' && k === last; i++) k = fx.pick(way); last = k; return [p, k]; })); run.all = fx.pick(way); }; // Surprise me never repeats itself on the next layer
 function play() {
   if (busy || saving || opening || !layers.length) return;
   if (run && run.ended) Object.assign(run, { pos: 0, dir: 1, fill: null, ended: false, hold: 0, held: -1 });
   if (!run) { let cast = layers.filter(l => l.on); if (!cast.length) { cast = [...layers]; for (const p of cast) p.on = true; } run = { cast, pos: 0, dir: 1, fill: null, hold: 0, held: -1 }; mix(); for (const p of layers) p.el.style.transitionDuration = '0s'; }
-  fx.pace(share() * $('playSecs').value); run.going = true; run.at = 0; told = ''; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); stayAwake(); playBar(); calm();
+  fx.pace(share() * $('playSecs').value); run.going = true; run.at = 0; told = ''; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); mark(); stayAwake(); playBar(); calm();
 }
 function pause() { if (!run || !run.going) return; run.going = false; cancelAnimationFrame(frame); sleepOk(); playBar(); }
 function halt() { if (!run) return; cancelAnimationFrame(frame); run = null; for (const p of layers) p.el.style.transitionDuration = '0s'; lights(); sleepOk(); playBar(); } // everything goes back to how it was before Play
@@ -305,10 +326,11 @@ const words = () => { $('secs').setAttribute('aria-valuetext', `${$('secs').valu
 $('fade').onchange = $('secs').oninput = () => { words(); remember(); };
 /* how fine the marks are, and how much goes on */
 const LOOKS = [['fine', 'fxFine', .75, ['Bold', 'Medium', 'Fine', 'Finest']], ['power', 'fxPower', .6, ['Calm', 'Gentle', 'Lively', 'Dramatic']]];
-const tuneTo = t => { for (const [k, id, start, say] of LOOKS) { const v = t && typeof t[k] === 'number' ? clamp(t[k], 0, 1) : start, w = say[v < .25 ? 0 : v < .5 ? 1 : v < .85 ? 2 : 3]; fx.tune[k] = v; $(id).value = Math.round(v * 100); $(id + 'Out').textContent = w; $(id).setAttribute('aria-valuetext', w); } };
+const tuneTo = t => { for (const [k, id, start, say] of LOOKS) { const v = t && typeof t[k] === 'number' ? clamp(t[k], 0, 1) : start, w = say[v < .25 ? 0 : v < .5 ? 1 : v < .85 ? 2 : 3]; fx.tune[k] = v; $(id).value = Math.round(v * 100); $(id + 'Out').textContent = w; $(id).setAttribute('aria-valuetext', w); } fx.tune.top = !!(t && t.top); for (const b of $('fxFrom').children) b.setAttribute('aria-pressed', (b.dataset.m === 'top') === fx.tune.top); };
 for (const [k, id] of LOOKS) { $(id).oninput = () => { tuneTo({ ...fx.tune, [k]: $(id).value / 100 }); touch(); }; $(id).onchange = () => sample(); }
+$('fxFrom').onclick = e => { const m = e.target.dataset.m; if (!m) return; tuneTo({ ...fx.tune, top: m === 'top' }); sample(); touch(); };
 /* choosing an effect. Picking one shows it straight away on the front layer */
-const useWay = k => { way = fx.has(k) ? k : 'fade'; for (const b of $('ways').children) b.setAttribute('aria-pressed', b.dataset.k === way); $('playWay').value = way; $('fxTune').hidden = way === 'fade'; if (way !== 'fade' && way !== 'any') setTimeout(() => fx.warm(way), 60); mix(); };
+const useWay = k => { way = fx.has(k) ? k : 'fade'; for (const b of $('ways').children) b.setAttribute('aria-pressed', b.dataset.k === way); $('playWay').value = way; $('fxTune').hidden = way === 'fade'; $('fxFromRow').hidden = !fx.patchy(way); if (way !== 'fade' && way !== 'any') setTimeout(() => fx.warm(way), 60); mix(); };
 function sample() { if (run || busy || !base) return; const p = layers.find(l => l.on && l.op) || layers.find(l => l.op); if (!p) return; settleFx(p); const key = way, back = p.on; p.seen = back ? 1 : 0; turn([p], !back, 1.4, key, () => { if (!layers.includes(p) || p.on !== back || run) return; p.seen = back ? 0 : 1; turn([p], back, 1.4, key); }); }
 $('ways').append(...fx.LIST.map(([k, n]) => { const b = make('button', { textContent: n, onclick: () => { useWay(k); sample(); touch(); } }); b.dataset.k = k; return b; })); $('playWay').append(...fx.LIST.map(([k, n]) => make('option', { value: k, textContent: n }))); $('playWay').onchange = () => { useWay($('playWay').value); touch(); }; useWay('fade'); tuneTo();
 label($('allOn'), icons.dressed(), 'Dress: turn every layer on'); label($('allOff'), icons.bare(), 'Undress: turn every layer off');
@@ -342,7 +364,7 @@ $('sample').onclick = async () => {
 
 /* ---------- pick up where they left off ---------- */
 (async () => { let m = await store('meta', s => s.get('doll'), 'readonly'); try { const q = JSON.parse(localStorage.getItem('layer-doll')); if (q && (!m || q.at > (m.at || 0))) m = q; } catch {} if (!m && !base && !busy && !location.hash) go('lift', true); if (!m || base || busy) return; busy = 1;
-  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; const came = await Promise.all(m.layers.map(load)), lost = came.filter(x => !x).length; layers = came.filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); if (!lost) store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = lost ? null : m.current || null; dirty = !!m.dirty || !!lost; if (lost) setTimeout(() => note(`${lost} ${lost === 1 ? 'layer' : 'layers'} could not be read. Close the app and open it again before changing anything.`), 0); $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; useWay(m.way); tuneTo(m.tune); usePlay(m.play); words(); draw(); fit(); } busy = 0; bar(); if (!$('lift').hidden) window.layerLift?.refresh(); })();
+  const load = async q => { const r = await store('pics', s => s.get(q.id), 'readonly'); if (!r) return null; return element({ ...q, blob: new Blob([r.buf], { type: r.type }) }); }, b = await load(m.base); if (b) { base = b; const came = await Promise.all(m.layers.map(load)), lost = came.filter(x => !x).length; layers = came.filter(Boolean); next = m.next; const ids = new Set([base, ...layers].map(p => p.id)); if (!lost) store('pics', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.forEach(k => ids.has(k) || s.delete(k)); return null; }); current = lost ? null : m.current || null; dirty = !!m.dirty || !!lost; if (lost) setTimeout(() => note(`${lost} ${lost === 1 ? 'layer' : 'layers'} could not be read. Close the app and open it again before changing anything.`), 0); $('setName').value = m.title || ''; $('fade').checked = m.fade; $('secs').value = m.secs; useWay(m.way); tuneTo(m.tune); usePlay(m.play); words(); draw(); fit(); } busy = 0; bar(); if (!$('lift').hidden) window.layerLift?.refresh(); carryOn(); })();
 
 /* ---------- saved sets ----------
    A set is a base, its layers and their names, order, strength and on/off state. Signed in to Claude, sets live in this
