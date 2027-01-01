@@ -77,7 +77,7 @@ function ready(p, key, many, add) { // false when the effect cannot be drawn jus
 }
 function look(p, shown, key, group, many, add) { // shown: 0 gone, 1 all there. add: it is on its way in, which has a drawing of its own
   const s = p.el.style; if (key === 'fade' || shown <= 0 || shown >= 1 || !ready(p, key, many, add)) { still(p); s.transitionDuration = '0s'; s.opacity = p.op * shown; return; }
-  const c = p.fx.c; if (c.parentNode !== doll) { c.style.cssText = `position:absolute;pointer-events:none;left:${base.x}px;top:${base.y}px;width:${base.w}px;height:${base.h}px;z-index:${s.zIndex}`; doll.append(c); } c.style.opacity = p.op; c.style.zIndex = s.zIndex; s.transitionDuration = '0s'; s.opacity = 0; fx.paint(p.fx, 1 - shown, group, performance.now());
+  const c = p.fx.c; if (c.parentNode !== doll) { c.style.cssText = `position:absolute;pointer-events:none;left:${base.x}px;top:${base.y}px;width:${base.w}px;height:${base.h}px;z-index:${s.zIndex}`; doll.append(c); } c.style.opacity = p.op; c.style.zIndex = s.zIndex; s.transitionDuration = '0s'; s.opacity = 0; try { fx.paint(p.fx, 1 - shown, group, performance.now()); } catch (e) { console.error(e); still(p); s.opacity = p.op * shown; } // never leave a layer stuck: fade instead
 }
 function settleFx(p) { const m = moving.get(p); if (!m) return; moving.delete(p); look(p, m.to, 'fade'); }
 function roll(now) {
@@ -88,7 +88,7 @@ function roll(now) {
   if (moving.size && !fxFrame) fxFrame = requestAnimationFrame(roll);
 }
 function turn(ps, on, secs, key, done) { // animate these layers together
-  const pack = {}, go = ps.filter(p => { const m = moving.get(p), v = m ? m.v ?? m.from : p.seen ?? (on ? 0 : 1); return m || v !== (on ? 1 : 0); }); key = fx.pick(key);
+  fx.pace(secs); const pack = {}, go = ps.filter(p => { const m = moving.get(p), v = m ? m.v ?? m.from : p.seen ?? (on ? 0 : 1); return m || v !== (on ? 1 : 0); }); key = fx.pick(key);
   for (const p of go) { const m = moving.get(p), from = m ? m.v ?? m.from : on ? 0 : 1, to = on ? 1 : 0; moving.set(p, { from, v: from, to, ms: Math.max(1, secs * 1000 * Math.abs(to - from)), key: m ? m.key : key, add: m ? m.add : on, group: m ? m.group : null, pals: m ? m.pals : go.length, pack: m ? m.pack : pack, done }); }
   if (moving.size && !fxFrame) fxFrame = requestAnimationFrame(roll);
 }
@@ -276,7 +276,7 @@ function play() {
   if (busy || saving || opening || !layers.length) return;
   if (run && run.ended) Object.assign(run, { pos: 0, dir: 1, fill: null, ended: false, hold: 0, held: -1 });
   if (!run) { let cast = layers.filter(l => l.on); if (!cast.length) { cast = [...layers]; for (const p of cast) p.on = true; } run = { cast, pos: 0, dir: 1, fill: null, hold: 0, held: -1 }; mix(); for (const p of layers) p.el.style.transitionDuration = '0s'; }
-  run.going = true; run.at = 0; told = ''; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); stayAwake(); playBar(); calm();
+  fx.pace(share() * $('playSecs').value); run.going = true; run.at = 0; told = ''; cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); stayAwake(); playBar(); calm();
 }
 function pause() { if (!run || !run.going) return; run.going = false; cancelAnimationFrame(frame); sleepOk(); playBar(); }
 function halt() { if (!run) return; cancelAnimationFrame(frame); run = null; for (const p of layers) p.el.style.transitionDuration = '0s'; lights(); sleepOk(); playBar(); } // everything goes back to how it was before Play
