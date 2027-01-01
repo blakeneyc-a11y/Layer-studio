@@ -240,6 +240,9 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
 @media(prefers-reduced-transparency:reduce){.card .glass,#stack .tl button,.full #stack .chips button,#lift .zoom button,.wide-edit .stage button{--tint:#2a2a2d;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){button,#stack button,#lift button,.sw input,.sw input::after{transition:none!important}button:active{transform:none!important}}
 .card .frame{position:relative}.card .frame .open{display:block}.card .frame .glass{position:absolute;right:8px;bottom:8px;width:44px;height:44px;min-height:0;padding:0;display:grid;place-items:center}.card .glass .ico{width:25px;height:25px}
+.full #stack #playStop:not([hidden])~#allFlip{display:none}
+#extras h3{font-size:16px;font-weight:620;margin:16px 0 0}#ways{display:flex;flex-wrap:wrap;gap:8px}#stack #ways button{min-height:42px;padding:8px 14px;border-radius:21px;font-size:15px}#stack #ways [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.wayRow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}.wayRow select{font:inherit;color:var(--ink);background:var(--tray);border:0;border-radius:11px;min-height:44px;padding:0 12px;max-width:60%}
 </style></head><body>
 <main>
 <header><h1>Layer studio</h1><div class="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-lift" aria-controls="lift">Photos</button><button role="tab" id="tab-stack" aria-controls="stack">Layers</button><button role="tab" id="tab-sets" aria-controls="sets">Saved</button></div></header>
@@ -319,8 +322,9 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
       <div class="bar"><label class="pick">Add from photos<input type="file" id="morePhotos" accept="image/*" multiple></label><label class="pick">Add a cut-out<input type="file" id="fileLayers" accept="image/*" multiple></label></div></section>
     <details id="extras"><summary>More options<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
       <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the background picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
-      <label class="sw"><input type="checkbox" id="fade" checked><span>Fade when I tap a switch</span></label>
-      <label class="rng" id="secsRow"><span class="small">Fade time <output id="secsOut"></output></span><input type="range" id="secs" aria-label="Fade time" min="0.5" max="15" step="0.5" value="3"></label>
+      <h3 id="waysTitle">Effect</h3><div id="ways" role="group" aria-labelledby="waysTitle"></div><p class="small soft">Used when you tap a layer and when you press Play. Pick one to see it.</p>
+      <label class="sw"><input type="checkbox" id="fade" checked><span>Animate when I tap a switch</span></label>
+      <label class="rng" id="secsRow"><span class="small">How long it takes <output id="secsOut"></output></span><input type="range" id="secs" aria-label="How long it takes" min="0.5" max="15" step="0.5" value="3"></label>
       <button id="combine" class="wide" hidden>Combine bits of layers</button>
       <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder, or slide a layer left to delete it.</p></details>
     <section class="setbar"><h2>Save</h2><label class="small" for="setName">Name this set</label><input class="field" id="setName" autocomplete="off" maxlength="80" enterkeyhint="done">
@@ -348,9 +352,10 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
 <div class="go"><button id="split-undo">Undo</button><button id="split-scratch" hidden>Start from scratch</button></div></div></dialog>
 <dialog id="playBox" class="sheet" aria-labelledby="playTitle"><div class="head"><h2 id="playTitle">Play</h2><button id="playCancel">Cancel</button></div>
 <p class="small soft" id="playPlan" style="margin:0"></p>
+<label class="wayRow"><span>Effect</span><select id="playWay"></select></label>
 <label class="rng"><span class="small">Time for each layer <output id="playSecsOut"></output></span><input type="range" id="playSecs" aria-label="Time for each layer" min="1" max="60" step="1" value="10"></label>
 <div class="seg" id="playMode" role="group" aria-label="When it reaches the end"><button data-m="once" aria-pressed="true">Once</button><button data-m="loop" aria-pressed="false">Loop</button><button data-m="back" aria-pressed="false">Back and forth</button></div>
-<div><h3 id="waitsTitle">Pause on a layer</h3><p class="small soft" style="margin:0">Hold there before it fades, or on the background once everything is off.</p></div><ul id="playWaits" aria-labelledby="waitsTitle"></ul>
+<div><h3 id="waitsTitle">Pause on a layer</h3><p class="small soft" style="margin:0">Hold there before it goes, or on the background once everything is off.</p></div><ul id="playWaits" aria-labelledby="waitsTitle"></ul>
 <button class="main" id="play2" autofocus>Start</button></dialog>
 <dialog id="join" class="wide-edit" aria-labelledby="join-title">
 <div class="top"><button id="join-cancel">Cancel</button><b id="join-title">Combine</b><button class="main" id="join-next">Next</button></div>
@@ -375,6 +380,7 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
 <dialog id="ask"><p id="askText" style="margin:0"></p><div class="bar" id="askBar"></div></dialog>
 <script src="home.js"></script>
 <script src="icons.js"></script>
+<script src="fx.js"></script>
 <script src="core.js"></script>
 <script src="clean.js"></script>
 <script src="split.js"></script>
