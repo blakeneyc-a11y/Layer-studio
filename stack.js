@@ -70,26 +70,26 @@ async function takeIn(files, want) {
    A layer part-way through an effect is drawn on a canvas that sits exactly over the picture, and its own image is hidden until the effect ends. */
 const fx = window.layerFx; let way = 'fade'; const moving = new Map(); let fxFrame = 0;
 const still = p => { if (p.fx) { p.fx.c.remove(); p.fx = null; } }, union = ps => { const b = ps.map(p => p.fx && p.fx.area).filter(Boolean); if (b.length < 2) return null; const x = Math.min(...b.map(q => q.x)), y = Math.min(...b.map(q => q.y)); return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }; };
-function ready(p, key, many) { // false when the effect cannot be drawn just now, and a plain fade is used
-  if (p.fx && p.fx.key === key && p.fx.of === p.el.src && p.fx.at === `${p.x},${p.y},${p.w}`) return true; still(p); if (!p.el.complete || !p.el.naturalWidth || !base) return false;
+function ready(p, key, many, add) { // false when the effect cannot be drawn just now, and a plain fade is used
+  if (p.fx && p.fx.key === key && p.fx.add === !!add && p.fx.of === p.el.src && p.fx.at === `${p.x},${p.y},${p.w}`) return true; still(p); if (!p.el.complete || !p.el.naturalWidth || !base) return false;
   const k = Math.min(cam.s * Math.min(3, devicePixelRatio || 1), (many ? 1000 : 1600) / Math.max(base.w, base.h)); if (!(k > 0)) return false;
-  try { p.fx = fx.make({ img: p.el, x: p.x - base.x, y: p.y - base.y, w: p.w, h: p.h }, base, k, key); } catch { return false; } p.fx.of = p.el.src; p.fx.at = `${p.x},${p.y},${p.w}`; return true;
+  try { p.fx = fx.make({ img: p.el, x: p.x - base.x, y: p.y - base.y, w: p.w, h: p.h }, base, k, key, add); } catch { return false; } p.fx.of = p.el.src; p.fx.at = `${p.x},${p.y},${p.w}`; return true;
 }
-function look(p, shown, key, group, many) { // shown: 0 gone, 1 all there
-  const s = p.el.style; if (key === 'fade' || shown <= 0 || shown >= 1 || !ready(p, key, many)) { still(p); s.transitionDuration = '0s'; s.opacity = p.op * shown; return; }
+function look(p, shown, key, group, many, add) { // shown: 0 gone, 1 all there. add: it is on its way in, which has a drawing of its own
+  const s = p.el.style; if (key === 'fade' || shown <= 0 || shown >= 1 || !ready(p, key, many, add)) { still(p); s.transitionDuration = '0s'; s.opacity = p.op * shown; return; }
   const c = p.fx.c; if (c.parentNode !== doll) { c.style.cssText = `position:absolute;pointer-events:none;left:${base.x}px;top:${base.y}px;width:${base.w}px;height:${base.h}px;z-index:${s.zIndex}`; doll.append(c); } c.style.opacity = p.op; c.style.zIndex = s.zIndex; s.transitionDuration = '0s'; s.opacity = 0; fx.paint(p.fx, 1 - shown, group, performance.now());
 }
 function settleFx(p) { const m = moving.get(p); if (!m) return; moving.delete(p); look(p, m.to, 'fade'); }
 function roll(now) {
   fxFrame = 0; const fresh = [...moving].filter(([, m]) => !m.t0); // get every new one ready before the clock starts, so nothing skips
-  if (fresh.length) { for (const [p, m] of fresh) if (m.key !== 'fade') ready(p, m.key, m.pals > 3); for (const [, m] of fresh) if (m.pals > 1 && !m.group && m.key !== 'fade') m.group = union([...moving].filter(([, q]) => q.pack === m.pack).map(q => q[0])); const t = performance.now(); for (const [, m] of fresh) m.t0 = t; }
+  if (fresh.length) { for (const [p, m] of fresh) if (m.key !== 'fade') ready(p, m.key, m.pals > 3, m.add); for (const [, m] of fresh) if (m.pals > 1 && !m.group && m.key !== 'fade') m.group = union([...moving].filter(([, q]) => q.pack === m.pack).map(q => q[0])); const t = performance.now(); for (const [, m] of fresh) m.t0 = t; }
   for (const [p, m] of [...moving]) { const u = clamp((now - m.t0) / m.ms, 0, 1); m.v = m.from + (m.to - m.from) * u; // a steady pace: 10 seconds means the same speed all the way through
-    if (u >= 1) { moving.delete(p); look(p, m.to, 'fade'); m.done?.(); } else look(p, m.v, m.key, m.group, m.pals > 3); }
+    if (u >= 1) { moving.delete(p); look(p, m.to, 'fade'); m.done?.(); } else look(p, m.v, m.key, m.group, m.pals > 3, m.add); }
   if (moving.size && !fxFrame) fxFrame = requestAnimationFrame(roll);
 }
 function turn(ps, on, secs, key, done) { // animate these layers together
   const pack = {}, go = ps.filter(p => { const m = moving.get(p), v = m ? m.v ?? m.from : p.seen ?? (on ? 0 : 1); return m || v !== (on ? 1 : 0); }); key = fx.pick(key);
-  for (const p of go) { const m = moving.get(p), from = m ? m.v ?? m.from : on ? 0 : 1, to = on ? 1 : 0; moving.set(p, { from, v: from, to, ms: Math.max(1, secs * 1000 * Math.abs(to - from)), key: m ? m.key : key, group: m ? m.group : null, pals: m ? m.pals : go.length, pack: m ? m.pack : pack, done }); }
+  for (const p of go) { const m = moving.get(p), from = m ? m.v ?? m.from : on ? 0 : 1, to = on ? 1 : 0; moving.set(p, { from, v: from, to, ms: Math.max(1, secs * 1000 * Math.abs(to - from)), key: m ? m.key : key, add: m ? m.add : on, group: m ? m.group : null, pals: m ? m.pals : go.length, pack: m ? m.pack : pack, done }); }
   if (moving.size && !fxFrame) fxFrame = requestAnimationFrame(roll);
 }
 function draw() {
@@ -237,8 +237,8 @@ const usePlay = q => { $('playSecs').value = q && q.secs || 10; quick = q && q.q
 const level = p => { const i = run ? run.cast.indexOf(p) : -1; if (i < 0) return p.on ? p.op : 0; const f = share(), part = v => clamp(v / f, 0, 1); return p.op * (run.fill != null ? part(run.fill) : run.dir > 0 ? 1 - part(run.pos - i) : part(i + 1 - run.pos)); };
 function pace() { const t = +$('playSecs').value, r = $('playQuick'), all = quick == null || quick >= t, words = all ? 'the whole time' : `${quick} s, then waits ${+(t - quick).toFixed(1)} s`; r.max = t; r.value = all ? t : quick; $('playQuickOut').textContent = words; r.setAttribute('aria-valuetext', words); }
 function lights() {
-  for (const p of [...moving.keys()]) settleFx(p); const back = run && run.fill != null && way !== 'fade', many = run && run.cast.length > 3; if (back) { for (const p of run.cast) ready(p, run.all, many); if (!run.box) run.box = union(run.cast); } else if (run) run.box = null;
-  for (const p of layers) { const v = level(p), on = v > 0; look(p, p.op ? v / p.op : 0, !run || way === 'fade' ? 'fade' : back ? run.all : run.ways.get(p) || 'fade', back ? run.box : null, back && many); if (p.box && p.box.checked !== on) p.box.checked = on; if (p.chip && p.chip.getAttribute('aria-pressed') !== String(on)) p.chip.setAttribute('aria-pressed', on); } }
+  for (const p of [...moving.keys()]) settleFx(p); const back = run && run.fill != null && way !== 'fade', many = run && run.cast.length > 3; if (back) { for (const p of run.cast) ready(p, run.all, many, true); if (!run.box) run.box = union(run.cast); } else if (run) run.box = null;
+  for (const p of layers) { const v = level(p), on = v > 0; look(p, p.op ? v / p.op : 0, !run || way === 'fade' ? 'fade' : back ? run.all : run.ways.get(p) || 'fade', back ? run.box : null, back && many, back || (run && run.dir < 0)); if (p.box && p.box.checked !== on) p.box.checked = on; if (p.chip && p.chip.getAttribute('aria-pressed') !== String(on)) p.chip.setAttribute('aria-pressed', on); } }
 // A pause belongs to a layer: it holds there, fully showing, before it fades out, and again once it has come back.
 const lit = () => layers.some(l => level(l) > 0); // anything showing just now
 const waits = cast => cast.reduce((s, l) => s + (l.wait || 0), 0), long = t => t < 60 ? `${t} s` : `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}`, due = () => { const on = layers.filter(l => l.on); return on.length ? on : layers; };
