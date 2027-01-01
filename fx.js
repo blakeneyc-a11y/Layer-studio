@@ -1,7 +1,7 @@
 // Ways for a layer to come and go. Each effect is a drawing of the layer at "h", how far gone it is: 0 is all there, 1 is gone.
 // Bringing a layer back has drawings of its own (COME), because most of these look wrong run backwards. Everything is plain 2D canvas, which all phones can do.
 window.layerFx = (() => {
-  const LIST = [['fade', 'Fade'], ['xray', 'X-ray'], ['dissolve', 'Dissolve'], ['burn', 'Burn'], ['wipe', 'Wipe'], ['spot', 'Spotlight'], ['melt', 'Melt'], ['pixels', 'Pixels'], ['glitch', 'Glitch'], ['fall', 'Fall'], ['peel', 'Peel'], ['knit', 'Unravel'], ['shatter', 'Shatter'], ['smoke', 'Smoke'], ['dust', 'Dust'], ['blinds', 'Blinds'], ['any', 'Surprise me']];
+  const LIST = [['fade', 'Fade'], ['down', 'Fade down'], ['xray', 'X-ray'], ['dissolve', 'Dissolve'], ['burn', 'Burn'], ['wipe', 'Wipe'], ['spot', 'Spotlight'], ['melt', 'Melt'], ['pixels', 'Pixels'], ['glitch', 'Glitch'], ['fall', 'Fall'], ['peel', 'Peel'], ['knit', 'Unravel'], ['shatter', 'Shatter'], ['smoke', 'Smoke'], ['dust', 'Dust'], ['blinds', 'Blinds'], ['any', 'Surprise me']];
   const REAL = LIST.map(x => x[0]).filter(k => k !== 'fade' && k !== 'any'), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = v => { v = clamp(v); return v * v * (3 - 2 * v); };
   const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
   const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -103,6 +103,7 @@ window.layerFx = (() => {
       const x = f.x, n = 11, w = b.w / n; for (let i = 0; i < n; i++) { const v = clamp((h * 1.55 - i / (n - 1) * .55)), a = v * Math.PI / 2, s = Math.cos(a); if (v >= 1) continue; const X = b.x + i * w, c = X + w / 2; x.globalAlpha = 1; x.drawImage(f.src, X - f.X, 0, w + .6, f.src.height, c - w / 2 * s, f.Y, (w + .6) * s, f.src.height); if (v > 0) { const g = x.createLinearGradient(c - w / 2 * s, 0, c + w / 2 * s, 0), d = Math.sin(a); g.addColorStop(0, `rgba(255,255,255,${.34 * d})`); g.addColorStop(.4, `rgba(0,0,0,${.12 * d})`); g.addColorStop(1, `rgba(0,0,0,${.6 * d})`); x.globalCompositeOperation = 'source-atop'; x.fillStyle = g; x.fillRect(c - w / 2 * s, b.y, w * s, b.h); x.globalCompositeOperation = 'source-over'; } }
     },
     fade(f, h) { f.x.globalAlpha = 1 - h; whole(f); },
+    down(f, h, b) { slope(f, b, h, 0, 1); }, // a soft edge that sinks from top to bottom
     xray(f, h, b) { // a bright line passes down; behind it the layer is a fading negative
       const x = f.x, band = b.h * .34, line = b.y + h * (b.h + band), top = line - band, W = f.c.width, H = f.c.height;
       x.save(); x.beginPath(); x.rect(0, top, W, band); x.clip(); x.drawImage(f.neg, f.X, f.Y, f.src.width, f.src.height); const g = x.createLinearGradient(0, top, 0, line); g.addColorStop(0, '#000'); g.addColorStop(.75, 'rgba(0,0,0,.12)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, top, W, band); x.restore();
@@ -147,6 +148,7 @@ window.layerFx = (() => {
     xray(f, p, b) { // the line draws a glowing ghost, which turns solid behind it
       const x = f.x, band = b.h * .4, line = b.y + p * (b.h + band), top = line - band, W = f.c.width; x.save(); x.beginPath(); x.rect(0, 0, W, line); x.clip(); whole(f); const g = x.createLinearGradient(0, top, 0, line); g.addColorStop(0, '#000'); g.addColorStop(.7, 'rgba(0,0,0,.12)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, 0, W, line); x.restore();
       x.save(); x.beginPath(); x.rect(0, top, W, band); x.clip(); x.globalCompositeOperation = 'destination-over'; x.drawImage(f.neg, f.X, f.Y, f.src.width, f.src.height); x.restore(); beam(f, b, line, p); },
+    down(f, p, b) { slope(f, b, p, 1, 0); },
     dissolve(f, p) { mask(f, 1 - p, .07); }, // specks gather, from the middle outwards
     burn(f, p) { const on = clamp(p / .78), cool = ease((p - .74) / .26); mask(f, 1 - on, .012, .5, 1 - cool); f.x.globalCompositeOperation = 'source-atop'; f.x.drawImage(f.hot, f.box.x, f.box.y, f.box.w, f.box.h); }, // rises white-hot, then cools
     wipe(f, p, b) { const x = f.x, s = .2, t = p * (1 + s) - s, line = () => x.createLinearGradient(b.x, b.y, b.x + b.w * .35, b.y + b.h), g = line(); whole(f); g.addColorStop(clamp(t), 'rgba(0,0,0,' + (t < 0 ? clamp(1 + t / s) : 1) + ')'); g.addColorStop(clamp(t + s), 'rgba(0,0,0,' + (t + s > 1 ? clamp(1 - (1 - t) / s) : 0) + ')'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, 0, f.c.width, f.c.height);
@@ -160,6 +162,10 @@ window.layerFx = (() => {
     glitch(f, p) { const b = f.box, x = f.x, n = 22, sy = b.h / n, r = f.tints[0].width / f.src.width; for (let i = 0; i < n; i++) { const v = clamp((p - rnd(f.seed + i * 5.1) * .5) / .5); if (!v) continue; const away = (1 - v) ** 3, y = b.y + i * sy, off = (i % 2 ? 1 : -1) * away * b.w * (.7 + .6 * rnd(f.seed + i * 2.3)), a = [b.x - f.X, y - f.Y, b.w, sy + 1], split = away * b.w * .16; if (split > .5) f.tints.forEach((g, j) => { x.globalAlpha = .55 * Math.min(1, v * 4); x.drawImage(g, ...a.map(q => q * r), b.x + off + (j ? 1 : -1) * split, y, b.w, sy + 1); }); x.globalAlpha = Math.min(1, v * 4); x.drawImage(f.src, ...a, b.x + off, y, b.w, sy + 1); } }, // strips slide in from both sides and lock together
     fall(f, p) { const b = f.box, x = f.x, cx = b.x + b.w / 2, cy = b.y + b.h / 2, far = b.y + b.h * 1.08, side = f.seed % 2 ? 1 : -1, hop = (a, z, high) => { const u = (p - a) / (z - a); return high * 4 * u * (1 - u); }, t = p / .58, up = p < .58 ? far * (1 - t * (.5 + .5 * t)) : p < .83 ? hop(.58, .83, b.h * .085) : hop(.83, 1, b.h * .02), turn = p < .58 ? .2 * (1 - t * t) : p < .83 ? -hop(.58, .83, .03) : 0; x.translate(cx, cy - up); x.rotate(side * turn); x.translate(-cx, -cy); whole(f); } // drops in from above and settles
   };
+  function slope(f, b, go, above, below) { // one strength above a soft band, another below it
+    const s = .55, x = f.x, y = b.y + (go * (1 + s) - s) * b.h, g = x.createLinearGradient(0, y, 0, y + b.h * s); whole(f); for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(0,0,0,${above + (below - above) * ease(i / 8)})`);
+    x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, 0, f.c.width, f.c.height);
+  }
   function mask(f, h, soft, warm = .11, glow = 1) { // keep what is still to go; for burning, colour the edge that is about to. Colours are worked out once for each level, so a frame is only a lookup
     const t = h * (1 + 2 * soft) - soft, n = f.field.length, top = f.hlut ? warm : 0, rim = f.add ? top : top * Math.min(1, h * 12, (1 - h) * 12 + .25);
     for (let i = 0; i < LEVELS; i++) { const d = i / (LEVELS - 1) - t; f.lut[i] = Math.round(255 * clamp(d / soft + .5)) << 24 >>> 0; if (top) { const e = rim > 0 ? clamp(1 - d / rim) : 0; f.hlut[i] = (Math.round(255 * Math.min(1, e * 1.5) * glow) << 24 | Math.round(90 * e ** 8) << 16 | Math.round(20 + 200 * e * e * e) << 8 | Math.round(90 + 165 * e)) >>> 0; } }
