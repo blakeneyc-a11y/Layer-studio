@@ -324,7 +324,7 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
       <ol class="base"><li><div class="row"><span></span><img class="thumb" id="baseThumb" alt=""><input class="name" id="baseName" aria-label="Name of the background picture" autocomplete="off"><label class="pick small">Replace<input type="file" id="fileBase" accept="image/*"></label></div></li></ol>
       <h3 id="waysTitle">Effect</h3><div id="ways" role="group" aria-labelledby="waysTitle"></div><p class="small soft">Used when you tap a layer and when you press Play. Pick one to see it.</p>
       <label class="sw"><input type="checkbox" id="fade" checked><span>Animate when I tap a switch</span></label>
-      <label class="rng" id="secsRow"><span class="small">How long it takes <output id="secsOut"></output></span><input type="range" id="secs" aria-label="How long it takes" min="0.5" max="15" step="0.5" value="3"></label>
+      <label class="rng" id="secsRow"><span class="small">Effect lasts <output id="secsOut"></output></span><input type="range" id="secs" aria-label="Effect lasts" min="0.5" max="30" step="0.5" value="3"></label>
       <button id="combine" class="wide" hidden>Combine bits of layers</button>
       <p class="small soft" id="listHelp">Top is in front. Drag the handle to reorder, or slide a layer left to delete it.</p></details>
     <section class="setbar"><h2>Save</h2><label class="small" for="setName">Name this set</label><input class="field" id="setName" autocomplete="off" maxlength="80" enterkeyhint="done">
@@ -354,6 +354,7 @@ dialog{border:0;border-radius:20px}.sheet{border-radius:24px;padding:16px;box-sh
 <p class="small soft" id="playPlan" style="margin:0"></p>
 <label class="wayRow"><span>Effect</span><select id="playWay"></select></label>
 <label class="rng"><span class="small">Time for each layer <output id="playSecsOut"></output></span><input type="range" id="playSecs" aria-label="Time for each layer" min="1" max="60" step="1" value="10"></label>
+<label class="rng"><span class="small">Effect lasts <output id="playQuickOut"></output></span><input type="range" id="playQuick" aria-label="Effect lasts" min="0.5" max="10" step="0.5" value="10"></label>
 <div class="seg" id="playMode" role="group" aria-label="When it reaches the end"><button data-m="once" aria-pressed="true">Once</button><button data-m="loop" aria-pressed="false">Loop</button><button data-m="back" aria-pressed="false">Back and forth</button></div>
 <div><h3 id="waitsTitle">Pause on a layer</h3><p class="small soft" style="margin:0">Hold there before it goes, or on the background once everything is off.</p></div><ul id="playWaits" aria-labelledby="waitsTitle"></ul>
 <button class="main" id="play2" autofocus>Start</button></dialog>
