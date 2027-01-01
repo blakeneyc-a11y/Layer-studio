@@ -122,7 +122,7 @@ function list() {
     grip.onkeydown = e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return remove(p); } const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); if (shift(i, i + d)) $('list').children[i + d].querySelector('.grip').focus(); } };
     grip.onpointerdown = e => dragRow(e, li, p); ol.append(li);
   });
-  $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; $('combine').hidden = layers.length < 2; $('extras').hidden = !base; if (editing) panel();
+  $('tab-stack').textContent = layers.length ? `Layers (${layers.length})` : 'Layers'; $('listHelp').hidden = !layers.length; $('combine').hidden = layers.length < 2; $('alignAll').hidden = !layers.length; $('extras').hidden = !base; if (editing) panel();
   playBar(); $('allOn').disabled = $('allOff').disabled = !layers.length; if (!layers.length) ol.append(make('li', {}, make('p', { className: 'small soft', style: 'padding:14px 0;margin:0', textContent: 'No layers yet. Add some from photos, or pick cut-outs you already have.' })));
 }
 /* ---------- one layer's own panel ---------- */
@@ -144,10 +144,18 @@ $('layerName').oninput = () => { editing.name = $('layerName').value.trim() || '
 $('layerShow').onchange = () => show(editing, $('layerShow').checked);
 $('layerOp').oninput = () => { const p = editing; halt(); settleFx(p); p.op = $('layerOp').value / 100; $('layerOpOut').textContent = $('layerOp').value + '%'; $('layerOp').setAttribute('aria-valuetext', $('layerOpOut').textContent); p.el.style.transitionDuration = '0s'; if (p.on) p.el.style.opacity = p.op; touch(); };
 $('layerUp').onclick = () => { const i = layers.indexOf(editing); shift(i, i - 1); }; $('layerDown').onclick = () => { const i = layers.indexOf(editing); shift(i, i + 1); };
-for (const [id, f] of [['layerClean', cleanUp], ['layerSplit', splitUp], ['layerDel', remove], ['layerCut', p => { go('lift'); window.layerLift.adjust(p.id); }]]) $(id).onclick = () => { const p = editing; $('layer').close(); editing = null; f(p); };
+for (const [id, f] of [['layerAlign', p => lineUp(p)], ['layerClean', cleanUp], ['layerSplit', splitUp], ['layerDel', remove], ['layerCut', p => { go('lift'); window.layerLift.adjust(p.id); }]]) $(id).onclick = () => { const p = editing; $('layer').close(); editing = null; f(p); };
 $('fromPhotos').onclick = () => go('lift'); $('morePhotos').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) { go('lift'); window.layerLift.more(f); } };
 
 function shift(a, b) { if (b < 0 || b >= layers.length) return false; layers.splice(b, 0, ...layers.splice(a, 1)); draw(); touch(); return true; }
+function place(p, q) { // put a layer somewhere else, and remember it for when its cut-out is redone
+  const kx = q.w / p.w, ky = q.h / p.h; if (p.fit) p.fit = { ...p.fit, k: p.fit.k * kx, ky: p.fit.ky * ky, ox: q.x - (p.x - p.fit.ox) * kx, oy: q.y - (p.y - p.fit.oy) * ky }; p.x = q.x; p.y = q.y; p.w = q.w; p.h = q.h; }
+async function lineUp(p) {
+  if (busy || saving || opening || !layers.length) return; halt(); full(false); try { await Promise.all([base, ...layers].map(l => l.el.decode())); } catch {} const moved = await window.layerAlign({ base, layers: layers.map(({ id, name, el, x, y, w, h, op, on }) => ({ id, name, el, x, y, w, h, op, on })), id: p && p.id }); if (!moved || !moved.length) return;
+  const set = list => { for (const q of list) { const l = layers.find(o => o.id === q.id); if (l) place(l, q); } draw(); touch(); }, was = moved.map(q => layers.find(l => l.id === q.id)).map(({ id, x, y, w, h }) => ({ id, x, y, w, h })); set(moved);
+  note(moved.length === 1 ? `Moved ${layers.find(l => l.id === moved[0].id).name}.` : `Moved ${moved.length} layers.`, () => { note(''); set(was); });
+}
+$('alignAll').onclick = () => lineUp();
 async function cleanUp(p) {
   if (busy || saving || opening) return; halt(); full(false); try { await p.el.decode(); await base.el.decode(); } catch {} const w = p.el.naturalWidth, h = p.el.naturalHeight; if (!w) return note(`${p.name} could not be opened to clean.`);
   const kx = w / p.w, ky = h / p.h, blob = await window.layerClean({ name: p.name, img: p.el, under: { img: base.el, x: (base.x - p.x) * kx, y: (base.y - p.y) * ky, w: base.w * kx, h: base.h * ky } }); if (!blob || !layers.includes(p)) return;
